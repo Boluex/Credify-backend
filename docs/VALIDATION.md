@@ -1,0 +1,350 @@
+# Validation evidence
+
+Executed 7 December 2026 in `/home/deji/dev_ops/credify`. Tests below were run,
+not inferred. Python dependency versions are pinned in `backend/uv.lock`.
+
+## Current continuation checkpoint: saved-receipt recovery Stage 6C
+
+Stage 6A provides owner-scoped intent POST/GET routes and sender-scoped
+idempotency. Stage 6B adds a local-only execute route requiring password
+reauthentication, a default-off feature switch and the explicitly configured demo
+policy. Stage 6C adds sender-scoped, cursor-paged workflow history, limited to
+safe workflow fields, and read-only re-verification of a saved candidate receipt.
+Migration `0011_transfer_receipt_recovery` stores unverified candidate IDs apart
+from verified receipts. Execution/recovery remains restricted
+to development + loopback Core tenant `default`; broader Shield and Emergency
+Lock controls are future work. Unknown outcomes without a saved receipt ID
+cannot be safely reconciled automatically. See `TRANSFERS.md`; next is a narrow
+operations review policy for these no-reference cases.
+Current migration head: `0011_transfer_receipt_recovery`.
+
+```text
+uv run ruff check .
+All checks passed!
+uv run ruff format --check .
+123 files already formatted
+uv run alembic upgrade head && uv run alembic check
+No new upgrade operations detected.
+uv run pytest -m 'not integration and not fineract' --tb=short
+189 passed, 166 deselected
+uv run python scripts/test_integration.py --tb=short
+157 passed, 197 deselected (full suite before the diagnostic-only case)
+uv run python scripts/test_integration.py -k unknown_transfer_diagnostics --tb=short
+1 passed, 354 deselected
+uv run python scripts/list_unknown_transfers.py --limit 20
+[]
+uv run python scripts/test_fineract.py --tb=short
+8 passed, 343 deselected
+```
+
+The integration suite covers Stages 6A–6C with real PostgreSQL/Redis, including
+intent idempotency, unauthorized reads, password reauthentication, execution
+default-off, capacity state transitions, definite rejection, malformed receipt
+handling, Core read failure and lost-response replay using an immutable Core
+request snapshot. The live pinned-Core suite includes the simulated commit/lost
+response followed by an exact same-key retry; it returned the original detail ID
+and confirmed the sender/recipient balances changed only once. The 8 live Core
+tests use synthetic demo accounts. Stage 6C adds real PostgreSQL/Redis checks for
+sender-scoped history, stable pagination, response privacy, empty histories,
+invalid cursors, candidate receipt persistence, read-only matching/mismatching
+reconciliation, and proof that reconciliation never issues another Core POST.
+Migration tests include upgrade/downgrade parity for `0011`. Tests did not execute through the public app
+against Fineract; service orchestration uses a fake adapter in PostgreSQL tests.
+One existing Starlette/TestClient HTTPX deprecation warning remains.
+
+The local diagnostics command was also run against the dedicated development
+database and returned an empty JSON list. It is restricted to that loopback DB;
+it displays no customer IDs or amounts and makes no state changes. The 8 live
+Fineract tests above were last run at the Stage 6B checkpoint, not during this
+Stage 6C validation.
+
+## Prior checkpoint: demo tiers and limits Stage 4B
+
+Stage 4B added **85 cases**: 44 exact-money/configuration/day-boundary cases and
+41 real PostgreSQL/Redis/API cases. **288 cases ran and passed in this stage**:
+171 unit/API/mock and 117 persistence/API cases. Together with 8 prior unchanged
+live Fineract cases, evidence covers 296 backend cases across suites. Live core
+and Flutter tests were not rerun for these application-only changes.
+
+```text
+uv run ruff check .
+All checks passed!
+uv run ruff format --check .
+90 files already formatted
+uv run alembic upgrade head
+0005_demo_limits applied to the application database
+uv run alembic check
+No new upgrade operations detected.
+uv run pytest -m 'not integration and not fineract' --tb=short
+171 passed, 125 deselected
+uv run python scripts/test_integration.py --tb=short
+117 passed, 179 deselected
+```
+
+The real PostgreSQL suite passed full migration downgrade/upgrade/metadata
+parity. New cases cover exact caps, malformed/float amounts, complete monotonic
+policy validation, Lagos midnight/year rollover, current approved evidence,
+withdrawal/rejection/expiry, contact prerequisite and audited promotion/demotion.
+The full synthetic HTTP review flow reaches the test-configured demo tier while
+contact ownership and official verification stay false.
+
+Concurrent distinct reservations cannot oversubscribe; identical workflows
+deduplicate. Changed financial input/owner conflicts. State/event/assignment
+rollback, revoked sessions and stale loaded user restrictions are tested.
+Tier audit failure cannot partially issue login credentials or rotate refresh
+credentials; retry with the original refresh succeeds after failure is removed.
+
+Tests also verify shared usage across policy versions/tier downgrades, pending
+and UNKNOWN carry-forward, late settlement, no UNKNOWN release/redispatch,
+pre-dispatch reauthorization after changed policy/evidence/account restrictions,
+and internal settlement after a subsequent account lock/policy disable. These
+are limit workflow fixtures, not live core transfers. No default caps were
+enabled locally and no Fineract/Flutter source or dependency lock changed.
+
+The existing upstream HTTPX/TestClient warning remains unsuppressed. Supporting
+Credify services were stopped after verification, preserving volumes/secrets.
+
+## Synthetic KYC Stage 4A checkpoint
+
+Stage 4A added **61 cases**: 31 validation/encryption/configuration and 30 real
+PostgreSQL/Redis/API cases. Evidence totals **211 backend cases across suites**:
+127 unit/API/mock, 76 PostgreSQL/Redis, and 8 previously verified live core cases.
+The unchanged live Fineract suite was not rerun for KYC-only work.
+
+```text
+uv sync
+cryptography 51.0.1 installed and locked
+uv run ruff check .
+All checks passed!
+uv run ruff format --check .
+79 files already formatted
+uv run alembic upgrade head
+0004_demo_kyc applied to the application database
+uv run alembic check
+No new upgrade operations detected.
+uv run pytest -m 'not integration and not fineract'
+127 passed, 84 deselected
+uv run python scripts/test_integration.py --tb=short
+76 passed, 135 deselected
+```
+
+Migration tests exercised clean upgrade/downgrade/re-upgrade and metadata parity
+for the new KYC/audit tables. Coverage includes consent/shape/date validation,
+masked responses, authenticated encryption and record/owner/kind context binding,
+wrong keys/corruption, rotation, retention, withdrawal, PostgreSQL constraints,
+cross-owner denial, fresh administrator login, claim/revision enforcement,
+audited sensitive access before demo approval and unchanged tier/contact status.
+Sensitive inputs were checked against logs and event payloads.
+
+Failure/concurrency checks include simultaneous duplicate submissions, opposite
+reviewer/customer lock sets, role/session changes after authentication, Redis
+outage, and rollback of submission/access/decision/withdrawal when auditing fails.
+Rotation cursor testing handles earlier records expiring during the scan.
+Operator role changes are durably audited and revoke old sessions.
+
+An actual HTTP/CLI smoke test used a temporary loopback API and synthetic records
+in the dedicated application database. It passed masked collection, role CLI
+grant/session invalidation, fresh login, claimed/audited sensitive access, demo
+approval with tier still 0, offline key preparation and two-row batch rotation,
+API restart/decryption, expiry masking, CLI purge, and withdrawal of approved demo
+data. The temporary reviewer was demoted afterward. No secrets or sensitive
+responses were displayed. The temporary API was terminated; supporting services
+were stopped after verification, preserving volumes/private configuration.
+
+The existing upstream HTTPX/TestClient deprecation warning remains unsuppressed.
+No Flutter source/integration changed; Flutter/native/core tests were not repeated.
+
+## Identity Stage 3B checkpoint
+
+Stage 3B added 19 real PostgreSQL/Redis cases. Current evidence totals **150
+passing backend cases across suites**: 96 unit/API/mock, 46 PostgreSQL/Redis,
+8 previously verified live core cases. Migration `0003_refresh_devices` applied
+to the application database and clean test upgrade/downgrade; Alembic found no
+drift. Ruff passed; 61 files were already formatted.
+
+```text
+uv run pytest -m 'not integration and not fineract'
+96 passed, 54 deselected
+uv run python scripts/test_integration.py --tb=short
+46 passed, 104 deselected
+```
+
+New checks cover access/refresh rotation, absolute expiry, hashed refresh storage,
+committed replay revocation, concurrent single-use/replay handling, logout/session
+revocation, locked/inactive users, device ownership/revocation, cross-user API
+denial and database FK enforcement, client trust/owner injection rejection,
+lock-between-authentication-and-mutation denial, and rollback/nonconsumption on
+outbox or Redis failure. No refresh token, access token or device label is put
+in event payloads. Redis rate limiting also protects refresh.
+
+Actual HTTP smoke testing for Stage 3A passed against the application database:
+registration 201, login/profile 200, logout 204, then revoked token 401. A separate
+Stage 3B HTTP smoke check also passed against the restarted factory: readiness,
+device creation, bound login, refresh rotation, old-access rejection, replay
+revocation, device revocation, denied re-login with the revoked device, owned
+session listing and logout. Only status summaries were displayed; no credentials
+were printed. Core tests were not repeated for
+these identity-only changes; the earlier results remain separately recorded.
+
+Temporary API and both Credify Compose stacks were stopped after verification,
+preserving their volumes, local configurations and TLS material. Unrelated
+project services were left running. See README for exact restart commands.
+
+## Identity Stage 3A checkpoint
+
+After the core checkpoint, Stage 3A added 15 identity/password validation cases
+and 19 real API/persistence cases. Migration `0002_identity` applied successfully,
+and Alembic reported no schema drift. Current evidence totals **131 passing
+backend cases across suites**: 96 unit/API/mock, 27 PostgreSQL/Redis, 8 live core.
+
+```text
+uv run ruff check .
+All checks passed!
+uv run ruff format --check .
+56 files already formatted
+uv run alembic upgrade head
+Success
+uv run alembic check
+No new upgrade operations detected.
+uv run pytest -m 'not integration and not fineract'
+96 passed, 35 deselected
+uv run python scripts/test_integration.py --tb=short
+27 passed, 104 deselected
+```
+
+Identity checks include real Argon2id hashing, duplicate normalized contacts,
+concurrent registration uniqueness/atomicity, opaque token hashing and expiry,
+logout revocation, generic wrong/missing/disabled/locked credential failure,
+durable lock/account-state rechecks, rejection of client-selected roles/tiers,
+real Redis counters and TTL, ignored untrusted forwarding headers, Redis-down
+rejection and rollback when outbox writing fails. Logs/events were checked for
+submitted contact/password/token absence. Phone shape acceptance never marks
+ownership verified, and no tier is granted by registration.
+
+The live core setup helper was rerun with existing credentials and fixtures;
+generated credentials were retained and balances were unchanged, confirming the
+synthetic opening fixture was not deposited twice. Live core tests were not
+repeated for identity-only changes. The upstream TestClient warning remains.
+
+## Fineract checkpoint (preceding Stage 3A)
+
+The foundation results below remain the earlier evidence. Subsequent work added
+50 mocked adapter cases and 8 opt-in live core cases. **97 backend cases have
+passed across these suites** (81 unit/API/mock, 8 PostgreSQL/Redis foundation,
+8 live core). Stage 3 identity is the next active implementation task.
+
+- `uv run pytest -m 'not integration'` before the live suite was added:
+  81 passed, 8 foundation cases deselected.
+- `uv run python scripts/test_fineract.py --tb=short`: 7 original live cases
+  passed against the pinned core.
+- `uv run python scripts/test_fineract.py -k changed_payload --tb=short`:
+  the additional live changed-payload case passed (1 passed, 96 deselected).
+- Ruff checks passed and 45 Python files were formatted at the core checkpoint.
+- `scripts/check_fineract.py --wait 180`: UP with TLS verification enabled.
+- Runtime `/actuator/info` reported source commit
+  `a75b3b7056c0b76077e69701711d1443d54d77e4`, describe
+  `1.16.1-1183-ga75b3b7-dirty`. Image digest is pinned in Compose. This is an
+  official development image; the dirty build marker is recorded, not hidden.
+- Real Fineract Liquibase startup/migrations succeeded on the separate local
+  PostgreSQL 17 server. Generated certificate validation and rotated API
+  credentials were exercised, with no TLS bypass or displayed secrets.
+- Configured NGN, explicit cash-accounting GL mappings/liability-transfer mapping,
+  two active savings accounts and a labelled synthetic opening ledger fixture.
+
+Live cases exercise balances/currency, customer/application/approval/activation,
+internal movement, same-key duplicate suppression, insufficient-funds rejection,
+known-detail lookup, missing resources and certificate trust. The lost-response
+case performs a real core transfer then injects a simulated response loss; it
+proves the adapter does not retry. It does not prove fully automatic recovery
+when no reference is available. Changed-payload testing confirmed core idempotency
+returns the old result rather than validating a new payload; Credify needs its
+own canonical fingerprint in its future transfer workflow.
+
+Setup testing exposed and corrected actual compatibility details: container UID
+access to the private keystore, core password policy (12–50 characters with
+composition/no consecutive repeated characters), mandatory person legalFormId,
+and mandatory demo-deposit paymentTypeId. Confirmed rejected fixture commands
+were retained in local history; corrected requests used separately reviewed
+operation keys. No uncertain financial command was blindly retried.
+
+## Backend foundation (initial pass)
+
+From `backend/`:
+
+| Command | Result |
+| --- | --- |
+| `uv sync` | Resolved dependencies, created local `.venv` and lockfile |
+| `python3 scripts/init_local_env.py` | Created ignored `.env` with generated local credentials and mode 0600 |
+| `docker compose up -d --pull never --wait --wait-timeout 40` | Dedicated PostgreSQL/Redis containers healthy; reused cached images |
+| `uv run alembic upgrade head` | Initial application migration applied to fresh `credify_app` |
+| `uv run --locked alembic check` | No new upgrade operations detected |
+| `uv run --locked ruff check .` | All checks passed |
+| `uv run --locked ruff format --check .` | 31 files already formatted |
+| `uv run pytest -m 'not integration'` | 31 passed; 8 integration cases deselected |
+| `uv run --locked python scripts/test_integration.py` | 8 passed against real PostgreSQL/Redis; 31 unit/API cases deselected |
+
+The **39 backend test cases** cover required/incomplete settings, secret-safe
+configuration display, origin rules, live/ready distinction, outdated migrations,
+dependency failures, correlation IDs, generic error contracts, sensitive-input
+omission in application logs/errors, docs exposure policy, migration-head
+consistency, real upgrade/downgrade/upgrade and metadata parity, UUID/JSONB/timezone
+persistence, explicit transaction rollback/no implicit commit, inbox uniqueness,
+database check constraints, actual readiness and expiring Redis state.
+
+Unit/API dependency failures use test doubles. Persistence/migration/Redis checks
+use the real isolated development services, with `credify_test` separate from the
+application database. No SQLite substitute was used. No Fineract, Kafka, customer
+authentication, transfer or biometric test is claimed.
+
+The installed Starlette TestClient emits one upstream deprecation warning about
+its HTTPX compatibility path recommending HTTPX2. Tests pass using the locked
+versions. No warning was suppressed. Treat a future TestClient migration as a
+separate dependency task. Alembic's path-separator warning was resolved by setting
+`path_separator = os`.
+
+## Actual HTTP smoke test
+
+Started the API with:
+
+```sh
+uv run uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+Real curl requests returned HTTP 200 with:
+
+```json
+{"status":"alive"}
+```
+
+and:
+
+```json
+{"status":"ready","checks":{"database":"ok","redis":"ok"}}
+```
+
+Compose confirmed healthy services on loopback 55432/56379. The API and these
+Credify containers were stopped after verification; configuration and PostgreSQL
+volume were preserved. No unrelated project's services were stopped or modified.
+
+## Flutter regression checks
+
+From the workspace root:
+
+```text
+flutter analyze
+No issues found!
+
+flutter test
+19 tests passed.
+```
+
+No Flutter source, dependencies, branding or sample-state boundaries changed.
+No native build, camera, biometric, web release build or external integration
+validation was run in this backend pass.
+
+## Environment audit limitations
+
+Bounded Kubernetes queries failed with `no route to host` for the configured
+minikube API. No cluster state or operator version could be confirmed. Fineract
+source inspection is not a running integration test. See the repository audit
+for observed files, versions, resource constraints and the phased continuation.

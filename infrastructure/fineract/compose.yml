@@ -1,0 +1,62 @@
+name: credify-fineract
+
+services:
+  database:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: fineract
+      POSTGRES_PASSWORD: ${FINERACT_DATABASE_PASSWORD:?Initialize local Fineract config}
+      POSTGRES_DB: fineract_tenants
+    volumes:
+      - fineract_postgres:/var/lib/postgresql/data
+      - ./init-databases.sql:/docker-entrypoint-initdb.d/10-fineract.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fineract -d fineract_tenants"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    mem_limit: 320m
+
+  fineract:
+    image: apache/fineract@sha256:00b656e7abac40b2cf470fadc0c39664d8b9cb86bbe84bbd486347fa3612db3a
+    user: "${FINERACT_RUNTIME_UID:?Initialize local config}:${FINERACT_RUNTIME_GID:?Initialize local config}"
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      FINERACT_NODE_ID: "1"
+      FINERACT_HIKARI_DRIVER_SOURCE_CLASS_NAME: org.postgresql.Driver
+      FINERACT_HIKARI_JDBC_URL: jdbc:postgresql://database:5432/fineract_tenants
+      FINERACT_HIKARI_USERNAME: fineract
+      FINERACT_HIKARI_PASSWORD: ${FINERACT_DATABASE_PASSWORD}
+      FINERACT_HIKARI_MINIMUM_IDLE: "1"
+      FINERACT_HIKARI_MAXIMUM_POOL_SIZE: "5"
+      FINERACT_DEFAULT_TENANTDB_HOSTNAME: database
+      FINERACT_DEFAULT_TENANTDB_PORT: "5432"
+      FINERACT_DEFAULT_TENANTDB_UID: fineract
+      FINERACT_DEFAULT_TENANTDB_PWD: ${FINERACT_DATABASE_PASSWORD}
+      FINERACT_DEFAULT_TENANTDB_IDENTIFIER: default
+      FINERACT_DEFAULT_TENANTDB_NAME: fineract_default
+      FINERACT_DEFAULT_TENANTDB_TIMEZONE: Africa/Lagos
+      FINERACT_DEFAULT_TENANTDB_MASTER_PASSWORD: ${FINERACT_TENANT_MASTER_PASSWORD}
+      FINERACT_SERVER_SSL_ENABLED: "true"
+      SERVER_SSL_KEY_STORE: file:/etc/credify/tls/server.p12
+      SERVER_SSL_KEY_STORE_TYPE: PKCS12
+      SERVER_SSL_KEY_STORE_PASSWORD: ${FINERACT_KEYSTORE_PASSWORD}
+      SERVER_SSL_KEY_ALIAS: credify-fineract
+      FINERACT_IDEMPOTENCY_KEY_HEADER_NAME: Idempotency-Key
+      FINERACT_SECURITY_CORS_ENABLED: "false"
+      FINERACT_EXTERNAL_EVENTS_ENABLED: "false"
+      FINERACT_REMOTE_JOB_MESSAGE_HANDLER_KAFKA_ENABLED: "false"
+      JAVA_TOOL_OPTIONS: "-Xms256m -Xmx1024m -XX:ReservedCodeCacheSize=128m"
+      OTEL_SDK_DISABLED: "true"
+    ports:
+      - "127.0.0.1:58443:8443"
+    volumes:
+      - ../../.local/fineract/server.p12:/etc/credify/tls/server.p12:ro
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    mem_limit: 1536m
+
+volumes:
+  fineract_postgres:
