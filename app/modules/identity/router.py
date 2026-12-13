@@ -8,10 +8,12 @@ from sqlalchemy.orm import Session
 from app.core.errors import ApplicationError
 from app.database.session import get_session
 from app.modules.identity import devices, service, sessions
+from app.modules.identity.emergency_lock import activate_emergency_lock
 from app.modules.identity.rate_limit import enforce_auth_rate_limit
 from app.modules.identity.schemas import (
     DeviceRequest,
     DeviceResponse,
+    EmergencyLockRequest,
     LoginRequest,
     LoginResponse,
     RefreshRequest,
@@ -76,6 +78,23 @@ def profile(authenticated: CurrentUser, session: DatabaseSession, request: Reque
 @router.post("/auth/logout", status_code=204, response_class=Response)
 def logout(authenticated: CurrentUser, session: DatabaseSession) -> Response:
     service.logout_user(session, authenticated)
+    return Response(status_code=204)
+
+
+@router.post("/me/emergency-lock", status_code=204, response_class=Response)
+def emergency_lock(
+    data: EmergencyLockRequest,
+    request: Request,
+    authenticated: CurrentUser,
+    session: DatabaseSession,
+) -> Response:
+    check_attempt(request, "emergency_lock", authenticated.user.contact)
+    activate_emergency_lock(
+        session,
+        authenticated,
+        data.password.get_secret_value(),
+        request.app.state.passwords,
+    )
     return Response(status_code=204)
 
 

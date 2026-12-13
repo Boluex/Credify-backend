@@ -13,8 +13,24 @@ transfer intent/execution routes are available. Execution is limited to syntheti
 local development, disabled by default, and only targets loopback Fineract tenant
 `default`; it is not a production payment service. Customer-owned transfer
 history and read-only recovery for saved receipt references are implemented.
-No-reference operations review, broader Shield/Emergency Lock, liveness and Kafka
-workers remain pending. Flutter remains unconnected.
+No-reference adjudication, broader Shield rules, liveness and Kafka
+workers remain pending. Dedicated local operations identities can read a bounded
+unresolved-case queue, but cannot change financial outcomes. The review policy
+and evidence blockers are in [OPERATIONS_REVIEW.md](docs/OPERATIONS_REVIEW.md).
+Flutter has an initial API slice, but live transfer execution is not wired to it.
+Customers can activate a durable Emergency Lock through
+`POST /api/v1/me/emergency-lock` with their current password. It revokes all
+sessions. An independently verified unlock process is pending; there is no
+customer unlock route. See [AUTHENTICATION.md](docs/AUTHENTICATION.md).
+Owner-scoped `GET` and `PUT /api/v1/me/shield` store password-confirmed Shield
+selections. Enabled selections block local transfer dispatch until their rules
+and trusted verification paths are implemented. See [TRANSFERS.md](docs/TRANSFERS.md).
+Night Guard hours and an exact NGN large-transaction threshold can be configured
+without enabling execution; the current rule evaluator never authorizes a
+transfer. See [SHIELD.md](docs/SHIELD.md).
+Sender-owned Shield challenge routes persist a transfer-bound assessment and
+single-use detail confirmation. They never release an outgoing transfer; the
+trusted verification path remains pending. See [SHIELD.md](docs/SHIELD.md).
 
 Read [the audit](../docs/REPOSITORY_AUDIT.md), [current status](docs/STATUS.md)
 and [the continuation prompt](../docs/BACKEND_AGENT_PROMPT.md) before expanding
@@ -155,6 +171,16 @@ demo policy. Read [TRANSFERS.md](docs/TRANSFERS.md) for the API, local gate and
 recovery behavior. For
 beneficiary ownership/eligibility limits, read
 [BENEFICIARIES.md](docs/BENEFICIARIES.md).
+
+The local operations queue is `GET /api/v1/operations/transfers/cases` and
+requires a separate operations principal with a recent login and active
+`case_maker` or `case_checker` duty. To grant a duty to a pristine synthetic
+development user, use
+`uv run python scripts/set_operations_duty.py USER_UUID --grant-maker` (or
+`--grant-checker`); use `--revoke` to remove it. This helper is
+restricted to the dedicated loopback development database and revokes existing
+sessions on changes. The queue cannot adjudicate a financial outcome. Read
+[OPERATIONS_REVIEW.md](docs/OPERATIONS_REVIEW.md) before using it.
 
 ## Isolated Fineract demo
 

@@ -20,6 +20,7 @@ All routes use `/api/v1`. Bodies are JSON; do not send passwords in URLs.
 | DELETE `/auth/sessions/{id}` | Bearer token; revoke an owned session, including refresh |
 | POST/GET `/devices` | Register/list owned device records; label and platform, no granted trust |
 | DELETE `/devices/{id}` | Revoke an owned device and all linked sessions |
+| POST `/me/emergency-lock` | Bearer token plus current password; 204 after durable lock and revocation of every session |
 
 Email addresses are normalized to ASCII email form/lowercase with deliverability
 checks disabled. Nigerian phone input `08031234567` normalizes to
@@ -99,8 +100,24 @@ locked between authentication and device creation cannot register a device.
 
 Migration 0003 keeps older access-only sessions valid until their existing
 expiry; those sessions have no refresh credential and require a new login for
-refresh support. Current migration head is `0003_refresh_devices`.
+refresh support. Current migration head is `0016_shield_settings_revision`.
 
-The complete Emergency Lock workflow, password reset, contact verification/
-delivery and production administrator onboarding remain unimplemented. Do not
-claim those features or a trusted-device enrollment protocol exists.
+Stage 6D adds a distinct `operations` role and separately audited maker/checker
+duty grants for local synthetic case diagnostics. The broad `admin` role does not
+grant case access. Grant changes revoke existing sessions; see
+[OPERATIONS_REVIEW.md](OPERATIONS_REVIEW.md).
+
+Emergency Lock activation is available to customers with a valid bearer session
+and current password. The route uses the authentication attempt limiter. It sets
+the durable `is_locked` restriction, revokes all access/refresh session families,
+and writes a safe outbox event in one PostgreSQL transaction. A failed password
+or failed transaction changes none of them. Further login, refresh and protected
+requests are denied from PostgreSQL state even if Redis loses its keys or Kafka
+is unavailable. All existing devices remain untrusted; none can unlock the user.
+
+There is deliberately no customer unlock route. A locked customer cannot use an
+old token or password alone to remove the restriction. Recovery requires a
+separately designed, independently verified support process; contact possession
+and legal identity verification are not implemented. Until that process exists,
+the account stays locked. Password reset, contact verification/delivery and
+production administrator onboarding remain unimplemented.

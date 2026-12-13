@@ -19,6 +19,7 @@ from app.modules.identity.authorization import lock_authorized_actor
 from app.modules.identity.models import User
 from app.modules.identity.passwords import PasswordSecurity
 from app.modules.identity.service import AuthenticatedUser
+from app.modules.shield.service import require_supported_controls
 from app.modules.tiers import reservations
 from app.modules.tiers.eligibility import current_rule
 from app.modules.tiers.models import LimitReservation
@@ -47,6 +48,7 @@ def execute_transfer(
         if workflow.state == "SUBMITTING" and workflow.lease_expires_at > datetime.now(UTC):
             return workflow
         _verify_step_up(passwords, password, owner.password_hash)
+        require_supported_controls(session, owner.id)
         recipient = _check_users_and_beneficiary(session, owner, workflow, policy)
         sender_account, sender_customer, recipient_account, recipient_customer = _ready_accounts(
             session, owner.id, recipient.id
@@ -98,6 +100,7 @@ def execute_transfer(
         if workflow.state == "SUBMITTING" and workflow.lease_expires_at > datetime.now(UTC):
             return workflow
         _verify_step_up(passwords, password, owner.password_hash)
+        require_supported_controls(session, owner.id)
         recipient = _check_users_and_beneficiary(session, owner, workflow, policy)
         sender_account, sender_customer, recipient_account, recipient_customer = _ready_accounts(
             session, owner.id, recipient.id
@@ -141,9 +144,18 @@ def execute_transfer(
 
     receipt: TransferReceipt | None = None
     try:
-        receipt = adapter.submit_transfer(**_adapter_arguments(workflow, snapshot))
-        if not _receipt_matches(adapter, workflow, snapshot, receipt):
-            raise CoreOutcomeUnknown()
+        # A claimed dispatch can outlive its first database transaction. Keep
+        # both principals locked through the Core call so Emergency Lock either
+        # wins before submission or waits for this in-flight submission.
+        with Session(bind=session.get_bind()) as dispatch_session:
+            with dispatch_session.begin():
+                lock_authorized_actor(dispatch_session, authenticated, subject_id=recipient.id)
+                require_supported_controls(dispatch_session, owner.id)
+                receipt = adapter.submit_transfer(**_adapter_arguments(workflow, snapshot))
+                if not _receipt_matches(adapter, workflow, snapshot, receipt):
+                    raise CoreOutcomeUnknown()
+    except ApplicationError:
+        return _record_unknown(session, owner.id, workflow.id, "dispatch_authorization_lost")
     except CoreRejected:
         return _record_rejection(session, owner.id, workflow.id)
     except CoreBankingError as error:

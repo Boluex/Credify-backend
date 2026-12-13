@@ -115,6 +115,63 @@ def test_access_token_is_hashed_expiring_and_revocable(identity_api):
     assert token not in stream.getvalue()
 
 
+def test_emergency_lock_revokes_all_sessions_and_blocks_login_refresh(identity_api):
+    api, payload, engine, stream = identity_api
+    first = sign_in(api, payload)
+    second_login = api.post(
+        "/api/v1/auth/login",
+        json={"contact": payload["contact"], "password": payload["password"]},
+    ).json()
+    second = second_login["access_token"]
+    route = "/api/v1/me/emergency-lock"
+    wrong = api.post(
+        route,
+        headers={"Authorization": f"Bearer {first}"},
+        json={"password": "wrong"},
+    )
+    assert wrong.status_code == 401
+    with Session(engine) as session:
+        assert session.scalar(select(User)).is_locked is False
+        assert all(row.revoked_at is None for row in session.scalars(select(AuthSession)))
+
+    locked = api.post(
+        route,
+        headers={"Authorization": f"Bearer {first}"},
+        json={"password": payload["password"]},
+    )
+    assert locked.status_code == 204
+    for token in (first, second):
+        assert (
+            api.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+        )
+    assert (
+        api.post(
+            "/api/v1/auth/refresh", json={"refresh_token": second_login["refresh_token"]}
+        ).status_code
+        == 401
+    )
+    assert (
+        api.post(
+            "/api/v1/auth/login",
+            json={"contact": payload["contact"], "password": payload["password"]},
+        ).status_code
+        == 401
+    )
+    with Session(engine) as session:
+        assert session.scalar(select(User)).is_locked is True
+        assert all(row.revoked_at is not None for row in session.scalars(select(AuthSession)))
+        events = list(
+            session.scalars(
+                select(OutboxEvent).where(
+                    OutboxEvent.event_type == "identity.emergency_lock_activated"
+                )
+            )
+        )
+        assert len(events) == 1
+        assert events[0].payload == {}
+    assert payload["password"] not in stream.getvalue()
+
+
 @pytest.mark.parametrize("state", ["is_active", "is_locked"])
 def test_disabled_or_locked_account_cannot_login(identity_api, state):
     api, payload, engine, _ = identity_api

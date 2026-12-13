@@ -72,7 +72,7 @@ class UserResponse(BaseModel):
     contact_kind: Literal["email", "phone"]
     contact_verified: bool
     tier: int
-    role: Literal["customer", "admin"]
+    role: Literal["customer", "admin", "operations"]
     created_at: datetime
 
 
@@ -89,6 +89,12 @@ class LoginResponse(BaseModel):
 class RefreshRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     refresh_token: SecretStr = Field(min_length=46, max_length=46)
+
+
+class EmergencyLockRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    password: SecretStr = Field(min_length=1, max_length=128)
 
 
 class DeviceRequest(BaseModel):

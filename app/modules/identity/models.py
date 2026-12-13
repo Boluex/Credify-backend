@@ -22,7 +22,7 @@ class User(Base):
     __tablename__ = "users"
     __table_args__ = (
         CheckConstraint("contact_kind IN ('email', 'phone')", name="valid_contact_kind"),
-        CheckConstraint("role IN ('customer', 'admin')", name="valid_role"),
+        CheckConstraint("role IN ('customer', 'admin', 'operations')", name="valid_role"),
         CheckConstraint("tier BETWEEN 0 AND 3", name="valid_tier"),
     )
 
@@ -111,6 +111,46 @@ class SecurityAudit(Base):
     )
     before_role: Mapped[str] = mapped_column(String(20))
     after_role: Mapped[str] = mapped_column(String(20))
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class OperationsGrant(Base):
+    __tablename__ = "operations_grants"
+    __table_args__ = (CheckConstraint("duty IN ('case_maker', 'case_checker')", name="valid_duty"),)
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), primary_key=True
+    )
+    duty: Mapped[str] = mapped_column(String(20))
+    granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class OperationsGrantAudit(Base):
+    __tablename__ = "operations_grant_audit"
+    __table_args__ = (
+        CheckConstraint("action IN ('granted', 'revoked')", name="valid_action"),
+        CheckConstraint("duty IN ('case_maker', 'case_checker')", name="valid_duty"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    subject_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    action: Mapped[str] = mapped_column(String(10))
+    duty: Mapped[str] = mapped_column(String(20))
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class OperationsAccessAudit(Base):
+    __tablename__ = "operations_access_audit"
+    __table_args__ = (CheckConstraint("action = 'case_list'", name="valid_action"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    actor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    action: Mapped[str] = mapped_column(String(20))
     occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

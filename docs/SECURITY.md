@@ -4,7 +4,8 @@ This is a local learning/portfolio backend. Registration/login/profile/logout
 and a separately tested core adapter exist. Encrypted self-declared synthetic
 KYC/review owner-scoped account/beneficiary references and local-only transfer intent/execute
 endpoints also exist. Execution is default-off and limited to loopback synthetic
-Fineract in development; broader Shield and Emergency Lock controls remain pending.
+Fineract in development; broader Shield rules and independently verified lock
+recovery remain pending.
 See TRANSFERS.md.
 Do not expose it as a
 financial service or collect real identifiers/biometrics during development.
@@ -36,8 +37,9 @@ proxies and deployment log configuration need separate review before exposure.
 
 Identity Stages 3A/3B provide Argon2id hashing, generic login failures, durable
 opaque access/refresh sessions, rotation/reuse revocation, device ownership and
-Redis-backed abuse controls; see AUTHENTICATION.md. The complete Emergency Lock
-workflow is still pending. Never treat a Flutter boolean or local
+Redis-backed abuse controls; see AUTHENTICATION.md. Stage 7A adds durable
+customer Emergency Lock activation and all-session revocation. Safe unlock
+remains blocked pending an independently verified recovery process. Never treat a Flutter boolean or local
 preferences as authorization.
 
 KYC Stage 4A implements explicit demo consent, shape validation, encrypted identity
@@ -65,7 +67,7 @@ dispatch leases, and exact receipt checks. Ambiguous outcomes retain capacity.
 Recovery either replays the exact saved key/payload or re-reads a previously saved
 candidate detail without another Core POST. Outcomes with no saved receipt remain
 unknown; a restricted operations review policy is not implemented. Broader
-production Shield and Emergency Lock controls remain pending.
+production Shield controls remain pending.
 No retries may produce a second financial transfer.
 
 Shield: emergency restrictions are synchronous and durable independently of

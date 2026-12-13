@@ -1,6 +1,6 @@
 # Continuation status
 
-Updated 7 December 2026. Treat this file as the resume checkpoint; verify runtime
+Updated 13 December 2026. Treat this file as the resume checkpoint; verify runtime
 state again. Original requirements are the two Word files in `backend/`.
 
 ## Completed in this pass
@@ -95,19 +95,64 @@ state again. Original requirements are the two Word files in `backend/`.
   restricted to the loopback development DB and omits customer IDs and amounts.
   It does not reconcile or mutate financial state. Integration coverage confirms
   its result is bounded to minimal operational fields.
+- Stage 6D operations foundation: `docs/OPERATIONS_REVIEW.md` defines separate
+  maker/checker duties, exact positive evidence, the missing negative-evidence
+  contract and decision audit requirements. Migration `0012_operations_identity`
+  adds a dedicated operations role, one revocable duty per user, and grant/access
+  audit. A local operator helper grants/revokes duties and invalidates sessions;
+  it cannot convert customers with financial/KYC activity or existing admins.
+  The loopback-only authenticated `/operations/transfers/cases` endpoint shows
+  bounded minimal diagnostics with an access audit. There is no financial
+  decision route; transfer and capacity behavior is unchanged.
+- Stage 7A Emergency Lock activation: authenticated customers confirm their
+  current password at `POST /api/v1/me/emergency-lock`. One PostgreSQL commit sets
+  the durable lock, revokes every access/refresh session family and writes an
+  allowlisted event. A dispatch guard holds sender/recipient user locks during
+  the Core submission/receipt read. Lock activation waits for a call already in
+  flight; once activation commits, no further Core POST may begin for that user.
+  There is no unlock route because independent recovery verification is absent.
+  Uncertain outcomes retain capacity. No migration was required.
+- Stage 7B first slice: owner-scoped GET/PUT `/api/v1/me/shield` persists six
+  Boolean Shield selections with current-password confirmation and a safe
+  transactional event. Migration `0013_shield_settings` introduced the table. Any enabled
+  selection blocks outgoing Core dispatch until its rule and trusted verification
+  path are implemented; no setting silently enables a missing verifier. Local
+  hours, thresholds, risk decisions and challenges are not implemented yet.
+- Stage 7B rule configuration slice: migration `0014_shield_rule_config` stores
+  optional Lagos Night Guard hours and an exact NGN large-transaction threshold.
+  The password-protected full settings update validates them when enabled. A
+  pure rule evaluator handles midnight, inclusive threshold boundaries and
+  unconfigured/unavailable signals. It does not authorize transfers; every
+  enabled Shield selection still blocks Core dispatch. See `SHIELD.md`.
+- Stage 7B challenge metadata slice: migrations `0015_shield_challenges` and
+  `0016_shield_settings_revision` persist transfer-bound assessment signals,
+  decision, exact detail snapshots, settings revision and five-minute expiry.
+  Sender-owned password-confirmed issue and explicit detail-confirm routes
+  invalidate on reissue, expiry, transfer changes or any settings update.
+  Confirmation is single use but never authorizes Core dispatch or changes
+  capacity. No trusted verifier is connected; `authorization_complete` is
+  always false. See `SHIELD.md`.
 
 See `VALIDATION.md` for exact evidence and warnings.
 
 ## Next task
 
-**Next: define a dedicated operations identity, independent evidence sources and
-audit/maker-checker policy before adding any no-reference adjudication action.**
+**Next: complete Stage 7B remaining risk rules and trusted verification policy,
+then Stage 8A liveness component review.** Keep numerical policy disabled until
+explicit demo choices exist. Challenge detail confirmation is not a trusted
+identity factor or transfer authorization.
+
+Prove a supported, exact Core evidence source and finality contract before any
+no-reference rejection or capacity release. The policy documents why no such
+negative evidence exists today. The operations foundation does not provide final
+adjudication. Proceed to the remaining Shield controls while
+that evidence dependency is unresolved.
 
 Keep unresolved outcomes blocked when neither exact same-key replay nor a saved
 candidate detail read can return a verifiable receipt. No-reference outcomes need
-a future operations review policy and independent evidence; do not assign that
-power to the existing broad admin role. Broader Emergency Lock controls,
-Shield rules/challenges, and Kafka remain future work. A first Flutter API slice
+a future operations adjudication process and independent evidence; do not assign that
+power to the existing broad admin role. Shield rules/challenges and Kafka remain
+future work. A first Flutter API slice
 now covers registration/login, wallet reads, beneficiaries, transfer-intent
 creation, and transfer history. Live execution/reconciliation is not wired to
 Flutter; transfer intent is not a payment. Phone verification, no-reference
@@ -130,7 +175,8 @@ Do not re-ask for already authorized routine work or infer quota values.
 
 ## Still pending
 
-no-reference operations identity/evidence/adjudication policy; broader Emergency Lock/Shield;
+independent negative evidence/adjudication; independently verified Emergency
+Lock recovery; Shield rules/challenges;
 reviewed liveness implementation; Kafka infrastructure/outbox publisher/
 consumers/DLQ; notifications/audit/support; hardening; Flutter API wiring.
 
@@ -142,17 +188,20 @@ consumers/DLQ; notifications/audit/support; hardening; Flutter API wiring.
   HEAD or release 1.16.1. The separate core PostgreSQL server has no host port.
 - Existing projects use host 5432/5433/6379. Credify uses 55432/56379.
 - Disk was 91% used, available RAM about 3.9 GiB at initial inspection.
-- No Git repository currently exists in the Credify workspace.
+- `backend/` is its own Git repository, separate from the parent Flutter repo.
 - Local `.env` is a secret; do not print it or expand Compose config into output.
-- Credify PostgreSQL/Redis have been stopped after Stage 6C verification. The
+- Credify PostgreSQL/Redis were restarted for Stage 7A verification. The
   pinned Fineract runtime was not started for Stage 6C and remains stopped.
   Volumes, credentials, TLS and synthetic fixtures remain.
   Recheck runtime state before assuming any service remains available.
 - Ignored `.env` has retained KYC keys and synthetic collection enabled for smoke
   testing. Smoke data was purged/withdrawn; the temporary reviewer was demoted.
-- Latest verification: Ruff passed; 123 files are formatted; migration upgrade
-  and drift checks passed. 189 unit/API and 157 PostgreSQL/Redis integration
-  tests passed. Eight synthetic Fineract tests from Stage 6B remain prior
+- Latest verification: Ruff, migration upgrade/drift, 197 unit/API tests and
+  178 PostgreSQL/Redis integration tests passed after Stage 7B challenge
+  metadata. Focused challenge and migration cases passed. See
+  `VALIDATION.md` for commands and evidence boundaries.
+  3 focused Emergency Lock integration cases passed, plus migration parity in
+  the full suite. Eight synthetic Fineract tests from Stage 6B remain prior
   evidence; the live Core suite proved recovery by
   exact same-key replay after a committed transfer response was lost. One
   Starlette/TestClient HTTPX deprecation warning remains. Flutter is untouched;

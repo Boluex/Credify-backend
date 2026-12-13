@@ -1,9 +1,183 @@
 # Validation evidence
 
-Executed 7 December 2026 in `/home/deji/dev_ops/credify`. Tests below were run,
+Last runtime checks executed 13 December 2026 in `/home/deji/dev_ops/credify`. Tests below were run,
 not inferred. Python dependency versions are pinned in `backend/uv.lock`.
 
-## Current continuation checkpoint: saved-receipt recovery Stage 6C
+## Current continuation checkpoint: transfer-bound Shield challenges Stage 7B
+
+Migrations `0015_shield_challenges` and `0016_shield_settings_revision` add a
+durable assessment/challenge record and monotonic settings revision. Sender-owned
+password-confirmed issue/confirm routes bind a challenge to the exact transfer,
+settings policy and five-minute expiry. Reissue, expiry, changed details and any
+settings update invalidate it; concurrent confirmation is single use. The public
+response always has `authorization_complete=false`. No Core dispatch, capacity
+change, trusted verifier or complete risk rule was added.
+
+```text
+.venv/bin/ruff check .
+All checks passed!
+.venv/bin/ruff format --check .
+144 files already formatted
+.venv/bin/alembic upgrade head
+Applied without error.
+.venv/bin/alembic check
+No new upgrade operations detected.
+.venv/bin/python scripts/test_integration.py -k 'shield_challenge or migration_upgrade_downgrade_and_metadata_match' --tb=short
+5 passed, 378 deselected
+.venv/bin/pytest -p no:cacheprovider -m 'not integration and not fineract' --tb=short
+197 passed, 186 deselected
+.venv/bin/python scripts/test_integration.py --tb=short
+178 passed, 205 deselected
+```
+
+Integration tests used the dedicated PostgreSQL/Redis stack and fake Core
+adapter for transfer cases. New cases cover password failure, owner scope,
+exact detail matching, expiry, reissue, replay denial, concurrent single use,
+changed transfer/settings invalidation and execution remaining blocked even
+after detail confirmation. The full suite passed migration downgrade/upgrade
+and metadata parity. Live Fineract and Flutter tests were not rerun. The
+existing TestClient/HTTPX deprecation warning remains. The full integration
+run preceded the final recipient-snapshot guard; the four focused challenge
+cases, Ruff and formatting were rerun afterward and passed.
+
+## Prior checkpoint: Shield rule configuration Stage 7B
+
+Migration `0014_shield_rule_config` stores optional local Night Guard hours and
+an exact NGN threshold. Full owner settings updates validate both when enabled.
+The pure evaluator handles Lagos midnight, inclusive threshold boundaries and
+unconfigured/unavailable signals. It is not wired as transfer authorization;
+every enabled Shield selection still blocks Core dispatch pending verified
+transfer-bound challenges. No numerical defaults were chosen.
+
+```text
+.venv/bin/ruff check .
+All checks passed!
+.venv/bin/ruff format --check .
+141 files already formatted
+.venv/bin/alembic upgrade head
+Applied without error.
+.venv/bin/alembic check
+No new upgrade operations detected.
+.venv/bin/pytest -p no:cacheprovider tests/test_shield_rules.py --tb=short
+8 passed
+.venv/bin/python scripts/test_integration.py -k 'shield_settings or large_threshold_round_trips_exactly_and_evaluates_from_database or migration_upgrade_downgrade_and_metadata_match' --tb=short
+9 passed, 370 deselected
+.venv/bin/pytest -p no:cacheprovider -m 'not integration and not fineract' --tb=short
+197 passed, 182 deselected
+.venv/bin/python scripts/test_integration.py --tb=short
+174 passed, 205 deselected
+```
+
+The integration suite used the dedicated PostgreSQL/Redis stack and fake Core
+adapter for transfer cases. Migration upgrade/downgrade/metadata parity passed.
+The new cases cover invalid/float thresholds, missing/equal/offset hours,
+exact threshold round-trip and persisted rule evaluation. The live Fineract
+suite and Flutter tests were not rerun. The existing TestClient/HTTPX warning
+remains.
+
+## Prior checkpoint: Shield settings Stage 7B first slice
+
+Added owner-scoped `GET`/`PUT /api/v1/me/shield`, password-confirmed durable
+settings, safe transactional change events and a fail-closed execution check for
+enabled controls whose verifiers do not yet exist. Migration head is
+`0013_shield_settings`; the application database was upgraded. No Night Guard
+hours, threshold, risk decision or challenge is implemented yet.
+
+```text
+.venv/bin/ruff check .
+All checks passed!
+.venv/bin/ruff format --check .
+137 files already formatted
+.venv/bin/alembic upgrade head
+Applied without error.
+.venv/bin/alembic check
+No new upgrade operations detected.
+.venv/bin/pytest -p no:cacheprovider -m 'not integration and not fineract' --tb=short
+189 passed, 175 deselected
+.venv/bin/python scripts/test_integration.py -k 'shield_settings or enabled_unavailable_shield or migration_upgrade_downgrade_and_metadata_match' --tb=short
+3 passed, 361 deselected
+.venv/bin/python scripts/test_integration.py --tb=short
+167 passed, 197 deselected
+```
+
+The integration suite used the dedicated PostgreSQL/Redis stack and a fake Core
+adapter for transfer cases. New cases cover owner isolation, password failure,
+full-replacement validation, safe event payload and blocking an existing
+transfer intent when a control is enabled. Migration upgrade/downgrade/metadata
+parity passed. Live Fineract and Flutter tests were not rerun. The existing
+TestClient/HTTPX deprecation warning remains.
+
+## Prior checkpoint: Emergency Lock activation Stage 7A
+
+`POST /api/v1/me/emergency-lock` now atomically sets the customer lock, revokes
+all sessions and writes a safe outbox intent. Outgoing transfer dispatch holds
+sender and recipient row locks during the Core call to serialize with activation.
+There is no customer unlock route; independent recovery verification is missing.
+The schema head remains `0012_operations_identity`; no migration was needed.
+
+```text
+.venv/bin/ruff check .
+All checks passed!
+.venv/bin/ruff format --check .
+130 files already formatted
+.venv/bin/alembic check
+No new upgrade operations detected.
+.venv/bin/pytest -p no:cacheprovider -m 'not integration and not fineract' --tb=short
+189 passed, 172 deselected
+.venv/bin/python scripts/test_integration.py -k 'emergency_lock or migration_upgrade_downgrade_and_metadata_match' --tb=short
+3 passed, 358 deselected (before the final in-flight race case was added)
+.venv/bin/python scripts/test_integration.py -k 'emergency_lock' --tb=short
+3 passed, 359 deselected
+.venv/bin/python scripts/test_integration.py --tb=short
+165 passed, 197 deselected
+```
+
+The full integration suite used the dedicated PostgreSQL/Redis stack and fake
+Core adapter for transfers. The added cases cover password failure, revocation
+of two sessions and refresh credentials, denied login, blocked execution of an
+existing intent, and activation waiting for a Core submission in flight. Migration
+upgrade/downgrade parity passed in the full suite. The live Core suite and
+Flutter tests were not rerun. One existing TestClient/HTTPX deprecation warning
+remains.
+
+## Prior checkpoint: operations identity Stage 6D
+
+Added `OPERATIONS_REVIEW.md`, a distinct `operations` role with local audited
+maker/checker duty grants, and a bounded, audited operations case-list route.
+Migration head is `0012_operations_identity`. No adjudication action, transfer
+state transition, capacity release, Core call or policy enablement was added.
+The route is local development/test only; grants use an operator-only script.
+No-reference outcomes remain blocked without exact Core evidence. Next is Stage
+7A Emergency Lock activation, session revocation and a safe recovery policy.
+
+```text
+.venv/bin/ruff check --no-cache .
+All checks passed!
+.venv/bin/ruff format --check --no-cache .
+129 files already formatted
+.venv/bin/alembic upgrade head
+.venv/bin/alembic check
+No new upgrade operations detected.
+.venv/bin/pytest -p no:cacheprovider -m 'not integration and not fineract' --tb=short
+189 passed, 169 deselected
+.venv/bin/python scripts/test_integration.py --tb=short
+161 passed, 197 deselected
+.venv/bin/python scripts/test_integration.py -k 'operations_identity or migration_upgrade_downgrade_and_metadata_match' --tb=short
+5 passed, 354 deselected (after the final role and downgrade guards)
+```
+
+The integration suite uses the dedicated `credify_test` PostgreSQL database and
+Redis, with a fake Core adapter for transfer service cases. Its migration test
+upgraded, downgraded and compared metadata with the new schema. The three new
+operations tests cover denied broad-admin access, session invalidation on grant
+and revoke, audited queue access, and rejection of a customer with a beneficiary
+relationship. A fourth operations test confirms migration downgrade refuses to
+turn an operations principal into a customer. The live Fineract suite was not rerun because no Core adapter or
+execution behavior changed. One existing TestClient/HTTPX deprecation warning
+remains. The full integration run preceded final narrow role/downgrade guards;
+the four operations tests and migration parity were rerun afterward.
+
+## Prior checkpoint: saved-receipt recovery Stage 6C
 
 Stage 6A provides owner-scoped intent POST/GET routes and sender-scoped
 idempotency. Stage 6B adds a local-only execute route requiring password
@@ -16,7 +190,7 @@ to development + loopback Core tenant `default`; broader Shield and Emergency
 Lock controls are future work. Unknown outcomes without a saved receipt ID
 cannot be safely reconciled automatically. See `TRANSFERS.md`; next is a narrow
 operations review policy for these no-reference cases.
-Current migration head: `0011_transfer_receipt_recovery`.
+Migration head at that checkpoint: `0011_transfer_receipt_recovery`.
 
 ```text
 uv run ruff check .

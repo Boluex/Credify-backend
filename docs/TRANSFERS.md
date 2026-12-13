@@ -128,7 +128,8 @@ the workflow and capacity `OUTCOME_UNKNOWN` until a same-key replay returns a
 receipt that passes the existing exact verification. If that cannot happen, the
 case needs a future authorized operations review process; never infer success
 from amount/date or release reserved capacity based on a guess. The broad `admin`
-role is not used for customer transfer reconciliation.
+role is not used for customer transfer reconciliation. The required identity,
+evidence and dual-control design is in [OPERATIONS_REVIEW.md](OPERATIONS_REVIEW.md).
 
 For local synthetic troubleshooting, run:
 
@@ -145,7 +146,23 @@ outcome. A missing reservation appears as `MISSING` for diagnosis; never repair 
 by guessing.
 
 The existing `User.is_locked` field is rechecked synchronously for sender and
-recipient. This slice requires password reauthentication but does not implement
-the broader Emergency Lock controls, Shield rules or risk challenges; those
-remain separate work. Do not use this local path for customer funds or deploy it
-as a production money-movement service.
+recipient. Stage 7A adds customer Emergency Lock activation and all-session
+revocation. A dispatch holds both user row locks while the Core submission and
+receipt read are in flight. Activation waits for a submission that already holds
+those locks; if activation commits first, a claimed dispatch cannot submit to
+Core. A claim stopped after its commit remains `OUTCOME_UNKNOWN` with capacity
+held, because an earlier same-key attempt could already have reached Core.
+Settlement of a Core call begun before activation can be recorded after the lock;
+that only records the authoritative outcome and does not authorize a new call.
+The local path still needs broader Shield rules and risk challenges. Do not use
+it for customer funds or deploy it as a production money-movement service.
+
+Stage 7B adds owner-scoped persisted Shield selections. Until the corresponding
+rule and trusted verifier exist, any enabled selection returns
+`shield_verification_unavailable` before a Core dispatch. This also applies to
+same-key execution recovery; read-only receipt reconciliation remains separate.
+These selections are disabled by default and do not imply a working risk control.
+The sender can issue a transfer-bound Shield challenge and confirm the exact
+beneficiary/amount/currency. Those actions persist a safe decision and are
+single use, but `authorization_complete` remains false and execution stays
+blocked until independent verification and authorization integration exist.

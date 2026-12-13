@@ -6,6 +6,12 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from app.integrations.fineract.adapter import CoreBankingAdapter
 from app.modules.accounts.dependencies import get_transfer_core_adapter
 from app.modules.identity.router import CurrentUser, DatabaseSession, check_attempt
+from app.modules.shield.challenges import confirm_details, issue_challenge
+from app.modules.shield.schemas import (
+    ChallengeConfirmRequest,
+    ChallengeIssueRequest,
+    ChallengeResponse,
+)
 from app.modules.transfers.execution import execute_transfer, reconcile_known_receipt
 from app.modules.transfers.schemas import (
     TransferExecutionRequest,
@@ -22,6 +28,42 @@ from app.modules.transfers.service import (
 
 router = APIRouter(prefix="/transfers", tags=["Transfer intents"])
 TransferCoreAdapter = Annotated[CoreBankingAdapter, Depends(get_transfer_core_adapter)]
+
+
+@router.post("/{workflow_id}/shield/challenges", response_model=ChallengeResponse, status_code=201)
+def shield_challenge_issue(
+    workflow_id: UUID,
+    data: ChallengeIssueRequest,
+    request: Request,
+    authenticated: CurrentUser,
+    session: DatabaseSession,
+) -> ChallengeResponse:
+    check_attempt(request, "shield_challenge", authenticated.user.contact)
+    return issue_challenge(
+        session,
+        authenticated,
+        workflow_id,
+        data.password.get_secret_value(),
+        request.app.state.passwords,
+    )
+
+
+@router.post(
+    "/{workflow_id}/shield/challenges/{challenge_id}/confirm",
+    response_model=ChallengeResponse,
+)
+def shield_challenge_confirm(
+    workflow_id: UUID,
+    challenge_id: UUID,
+    data: ChallengeConfirmRequest,
+    request: Request,
+    authenticated: CurrentUser,
+    session: DatabaseSession,
+) -> ChallengeResponse:
+    check_attempt(request, "shield_challenge", authenticated.user.contact)
+    return confirm_details(
+        session, authenticated, workflow_id, challenge_id, data, request.app.state.passwords
+    )
 
 
 @router.get("", response_model=TransferHistoryPage)

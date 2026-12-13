@@ -36,6 +36,9 @@ def database():
 def clean_test_tables(database):
     engine, _ = database
     with engine.begin() as connection:
+        connection.execute(text("DELETE FROM operations_access_audit"))
+        connection.execute(text("DELETE FROM operations_grant_audit"))
+        connection.execute(text("DELETE FROM operations_grants"))
         connection.execute(text("DELETE FROM consumer_inbox"))
         connection.execute(text("DELETE FROM outbox_events"))
         connection.execute(text("DELETE FROM security_audit"))

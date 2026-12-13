@@ -1,12 +1,12 @@
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from threading import Barrier
+from threading import Barrier, Event
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.database.models import OutboxEvent
@@ -14,8 +14,10 @@ from app.integrations.fineract.adapter import TransferReceipt
 from app.integrations.fineract.errors import CoreOutcomeUnknown, CoreRejected, CoreUnavailable
 from app.modules.accounts.dependencies import get_core_adapter, get_transfer_core_adapter
 from app.modules.accounts.models import CoreAccountMapping, CoreCustomerMapping, CoreOnboarding
+from app.modules.identity.models import User
 from app.modules.kyc.models import KycSubmission
 from app.modules.kyc.schemas import CONSENT_VERSION
+from app.modules.shield.models import ShieldChallenge
 from app.modules.tiers.models import LimitReservation
 from app.modules.transfers.models import TransferWorkflow
 from app.modules.transfers.operations import list_unknown_transfer_cases
@@ -368,6 +370,194 @@ def execute_intent(api, headers, workflow_id, password="a strong synthetic passp
     )
 
 
+def enable_double_check(api, headers):
+    response = api.put(
+        "/api/v1/me/shield",
+        headers=headers,
+        json={
+            "password": "a strong synthetic passphrase",
+            "night_guard_enabled": False,
+            "large_transaction_enabled": False,
+            "double_check_enabled": True,
+            "location_guard_enabled": False,
+            "scam_alert_enabled": False,
+            "adaptive_enabled": False,
+        },
+    )
+    assert response.status_code == 200
+
+
+def issue_shield_challenge(api, headers, workflow_id):
+    return api.post(
+        f"/api/v1/transfers/{workflow_id}/shield/challenges",
+        headers=headers,
+        json={"password": "a strong synthetic passphrase"},
+    )
+
+
+def confirm_shield_challenge(
+    api, headers, workflow_id, challenge_id, beneficiary_id, amount="10.00"
+):
+    return api.post(
+        f"/api/v1/transfers/{workflow_id}/shield/challenges/{challenge_id}/confirm",
+        headers=headers,
+        json={
+            "password": "a strong synthetic passphrase",
+            "beneficiary_id": beneficiary_id,
+            "amount": amount,
+            "currency": "NGN",
+        },
+    )
+
+
+def test_shield_challenge_binds_details_and_never_releases_execution(identity_api, demo_policy):
+    api, _, engine, _ = identity_api
+    owner_id, headers, recipients = setup_sender_and_recipients(api, engine, demo_policy)
+    beneficiary_id = recipients[0][1]
+    workflow = post_intent(api, headers, beneficiary_id, uuid4()).json()
+    enable_double_check(api, headers)
+    route = f"/api/v1/transfers/{workflow['id']}/shield/challenges"
+    assert api.post(route, headers=headers, json={"password": "wrong"}).status_code == 401
+    issued = issue_shield_challenge(api, headers, workflow["id"])
+    assert issued.status_code == 201
+    challenge = issued.json()
+    assert challenge["decision"] == "VERIFICATION_UNAVAILABLE"
+    assert challenge["authorization_complete"] is False
+    assert challenge["signals"] == [
+        {
+            "control": "double_check",
+            "status": "UNAVAILABLE",
+            "reason": "verification_not_implemented",
+        }
+    ]
+    assert (
+        confirm_shield_challenge(
+            api, headers, workflow["id"], challenge["id"], beneficiary_id, amount="11.00"
+        ).status_code
+        == 409
+    )
+    confirmed = confirm_shield_challenge(
+        api, headers, workflow["id"], challenge["id"], beneficiary_id
+    )
+    assert confirmed.status_code == 200
+    assert confirmed.json()["status"] == "CONFIRMED"
+    assert confirmed.json()["authorization_complete"] is False
+    assert (
+        confirm_shield_challenge(
+            api, headers, workflow["id"], challenge["id"], beneficiary_id
+        ).status_code
+        == 404
+    )
+    adapter = FakeTransferAdapter(engine)
+    enable_local_execution(api, demo_policy, adapter)
+    assert execute_intent(api, headers, workflow["id"]).status_code == 503
+    assert adapter.calls == []
+    with Session(engine) as session:
+        stored = session.get(ShieldChallenge, UUID(challenge["id"]))
+        assert stored.owner_id == owner_id
+        assert stored.recipient_id == recipients[0][0]
+        assert stored.amount == Decimal("10.00")
+        assert stored.status == "CONFIRMED"
+        assert stored.confirmed_at is not None
+        events = list(
+            session.scalars(select(OutboxEvent).where(OutboxEvent.topic == "credify.risk.events"))
+        )
+        assert {event.event_type for event in events} == {
+            "risk.challenge_issued",
+            "risk.details_confirmed",
+        }
+        assert all("amount" not in event.payload for event in events)
+
+
+def test_shield_challenge_expiry_scope_and_reissue(identity_api, demo_policy):
+    api, _, engine, _ = identity_api
+    _, headers, recipients = setup_sender_and_recipients(api, engine, demo_policy)
+    beneficiary_id = recipients[0][1]
+    workflow = post_intent(api, headers, beneficiary_id, uuid4()).json()
+    enable_double_check(api, headers)
+    _, other_headers = create_user(api)
+    assert issue_shield_challenge(api, other_headers, workflow["id"]).status_code == 404
+    first = issue_shield_challenge(api, headers, workflow["id"]).json()
+    second = issue_shield_challenge(api, headers, workflow["id"]).json()
+    with Session(engine) as session:
+        assert session.get(ShieldChallenge, UUID(first["id"])).status == "INVALIDATED"
+    assert (
+        confirm_shield_challenge(
+            api, headers, workflow["id"], first["id"], beneficiary_id
+        ).status_code
+        == 404
+    )
+    with engine.begin() as connection:
+        connection.execute(
+            update(ShieldChallenge)
+            .where(ShieldChallenge.id == UUID(second["id"]))
+            .values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
+        )
+    expired = confirm_shield_challenge(api, headers, workflow["id"], second["id"], beneficiary_id)
+    assert expired.status_code == 409
+    assert expired.json()["error"]["code"] == "shield_challenge_expired"
+    with Session(engine) as session:
+        assert session.get(ShieldChallenge, UUID(second["id"])).status == "EXPIRED"
+
+
+def test_shield_challenge_invalidates_changed_transfer_and_settings(identity_api, demo_policy):
+    api, _, engine, _ = identity_api
+    _, headers, recipients = setup_sender_and_recipients(api, engine, demo_policy)
+    beneficiary_id = recipients[0][1]
+    workflow = post_intent(api, headers, beneficiary_id, uuid4()).json()
+    enable_double_check(api, headers)
+    first = issue_shield_challenge(api, headers, workflow["id"]).json()
+    with engine.begin() as connection:
+        connection.execute(
+            update(TransferWorkflow)
+            .where(TransferWorkflow.id == UUID(workflow["id"]))
+            .values(amount=Decimal("11.00"))
+        )
+    changed = confirm_shield_challenge(api, headers, workflow["id"], first["id"], beneficiary_id)
+    assert changed.status_code == 409
+    assert changed.json()["error"]["code"] == "shield_challenge_invalid"
+    with engine.begin() as connection:
+        connection.execute(
+            update(TransferWorkflow)
+            .where(TransferWorkflow.id == UUID(workflow["id"]))
+            .values(amount=Decimal("10.00"))
+        )
+    second = issue_shield_challenge(api, headers, workflow["id"]).json()
+    enable_double_check(api, headers)  # Even an identical replacement advances the revision.
+    invalid = confirm_shield_challenge(api, headers, workflow["id"], second["id"], beneficiary_id)
+    assert invalid.status_code == 409
+    assert invalid.json()["error"]["code"] == "shield_challenge_invalid"
+
+
+def test_shield_challenge_confirmation_is_single_use_under_concurrency(identity_api, demo_policy):
+    api, _, engine, _ = identity_api
+    _, headers, recipients = setup_sender_and_recipients(api, engine, demo_policy)
+    beneficiary_id = recipients[0][1]
+    workflow = post_intent(api, headers, beneficiary_id, uuid4()).json()
+    enable_double_check(api, headers)
+    challenge = issue_shield_challenge(api, headers, workflow["id"]).json()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(
+            pool.map(
+                lambda _: confirm_shield_challenge(
+                    api, headers, workflow["id"], challenge["id"], beneficiary_id
+                ),
+                range(2),
+            )
+        )
+    assert sorted(response.status_code for response in results) == [200, 404]
+    with Session(engine) as session:
+        assert session.get(ShieldChallenge, UUID(challenge["id"])).status == "CONFIRMED"
+        assert (
+            session.scalar(
+                select(func.count())
+                .select_from(OutboxEvent)
+                .where(OutboxEvent.event_type == "risk.details_confirmed")
+            )
+            == 1
+        )
+
+
 def test_execution_is_disabled_by_default(identity_api, demo_policy):
     api, _, engine, _ = identity_api
     _, headers, recipients = setup_sender_and_recipients(api, engine, demo_policy)
@@ -387,6 +577,93 @@ def test_execution_rechecks_password_and_does_not_reserve_on_failure(identity_ap
     assert response.status_code == 401
     assert adapter.calls == []
     with Session(engine) as session:
+        assert session.get(LimitReservation, UUID(workflow["id"])) is None
+
+
+def test_emergency_lock_blocks_existing_intent_before_core_submission(identity_api, demo_policy):
+    api, _, engine, _ = identity_api
+    _, headers, recipients = setup_sender_and_recipients(api, engine, demo_policy)
+    workflow = post_intent(api, headers, recipients[0][1], uuid4()).json()
+    adapter = FakeTransferAdapter(engine)
+    enable_local_execution(api, demo_policy, adapter)
+    locked = api.post(
+        "/api/v1/me/emergency-lock",
+        headers=headers,
+        json={"password": "a strong synthetic passphrase"},
+    )
+    assert locked.status_code == 204
+    assert execute_intent(api, headers, workflow["id"]).status_code == 401
+    assert adapter.calls == []
+    with Session(engine) as session:
+        assert session.get(TransferWorkflow, UUID(workflow["id"])).state == "CREATED"
+        assert session.get(LimitReservation, UUID(workflow["id"])) is None
+
+
+def test_emergency_lock_waits_for_in_flight_core_submission(identity_api, demo_policy):
+    api, _, engine, _ = identity_api
+    owner_id, headers, recipients = setup_sender_and_recipients(api, engine, demo_policy)
+    workflow = post_intent(api, headers, recipients[0][1], uuid4()).json()
+    adapter = FakeTransferAdapter(engine)
+    enable_local_execution(api, demo_policy, adapter)
+    entered = Event()
+    release = Event()
+    original_submit = adapter.submit_transfer
+
+    def held_submit(**values):
+        entered.set()
+        assert release.wait(timeout=10)
+        return original_submit(**values)
+
+    adapter.submit_transfer = held_submit
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            execution = pool.submit(execute_intent, api, headers, workflow["id"])
+            assert entered.wait(timeout=10)
+            activation = pool.submit(
+                api.post,
+                "/api/v1/me/emergency-lock",
+                headers=headers,
+                json={"password": "a strong synthetic passphrase"},
+            )
+            with pytest.raises(TimeoutError):
+                activation.result(timeout=0.2)
+            with Session(engine) as session:
+                assert session.get(User, owner_id).is_locked is False
+            release.set()
+            assert execution.result(timeout=10).status_code == 200
+            assert activation.result(timeout=10).status_code == 204
+    finally:
+        release.set()
+    assert len(adapter.calls) == 1
+    assert execute_intent(api, headers, workflow["id"]).status_code == 401
+
+
+def test_enabled_unavailable_shield_blocks_dispatch(identity_api, demo_policy):
+    api, _, engine, _ = identity_api
+    _, headers, recipients = setup_sender_and_recipients(api, engine, demo_policy)
+    workflow = post_intent(api, headers, recipients[0][1], uuid4()).json()
+    adapter = FakeTransferAdapter(engine)
+    enable_local_execution(api, demo_policy, adapter)
+    changed = api.put(
+        "/api/v1/me/shield",
+        headers=headers,
+        json={
+            "password": "a strong synthetic passphrase",
+            "night_guard_enabled": False,
+            "large_transaction_enabled": False,
+            "double_check_enabled": True,
+            "location_guard_enabled": False,
+            "scam_alert_enabled": False,
+            "adaptive_enabled": False,
+        },
+    )
+    assert changed.status_code == 200
+    blocked = execute_intent(api, headers, workflow["id"])
+    assert blocked.status_code == 503
+    assert blocked.json()["error"]["code"] == "shield_verification_unavailable"
+    assert adapter.calls == []
+    with Session(engine) as session:
+        assert session.get(TransferWorkflow, UUID(workflow["id"])).state == "CREATED"
         assert session.get(LimitReservation, UUID(workflow["id"])) is None
 
 

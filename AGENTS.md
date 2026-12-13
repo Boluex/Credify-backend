@@ -15,8 +15,21 @@ prompt so a smaller model can resume. Do not assume a remaining quota value.
 The user's latest stop/continue instruction takes priority over older stage
 approval wording in the Word document or continuation prompt.
 
-Next task: define dedicated operations identity, independent evidence and audit/
-maker-checker policy before any no-reference adjudication action. Customer-owned
+Next task: complete Stage 7B remaining risk rules and trusted verification
+policy, then Stage 8A liveness component review. Transfer-bound challenge
+metadata and single-use detail confirmation now exist, but they never authorize
+a Core POST. No trusted verifier is connected. Read docs/SHIELD.md.
+An owner-scoped, password-protected settings API and default-off persisted
+selections now exist. Any enabled selection blocks outgoing Core dispatch until
+its rule and verifier are implemented. Optional Lagos Night Guard hours and an
+exact NGN threshold now have pure rule evaluation, but this does not authorize a
+transfer. Read docs/SHIELD.md.
+Stage 7A adds customer Emergency Lock activation, atomic all-session revocation,
+and a dispatch barrier that serializes Core calls with lock activation. There is
+no unlock route until an independently verified recovery process exists. A dedicated local operations role, audited maker/checker grants
+and a minimal case queue now exist under docs/OPERATIONS_REVIEW.md. No-reference
+adjudication still needs a proven independent negative-evidence source and
+decision factor; do not release UNKNOWN capacity. Customer-owned
 history, saved-receipt recovery and a local read-only diagnostics report exist.
 Stages 5A-5C and 6A are implemented;
 Stage 6B executes only local synthetic transfers behind a default-off development
@@ -28,7 +41,7 @@ Stage 4A
 provides encrypted synthetic BVN/NIN collection, masked views/withdrawal,
 revision-controlled review, audited sensitive access, retention purge and key
 rotation. Read `docs/KYC.md`. Approval never verifies legal identity.
-Current migration head is `0011_transfer_receipt_recovery`.
+Current migration head is `0016_shield_settings_revision` (Stage 7A needed no migration).
 Stages 3A/3B implement
 registration/login/profile/logout, Argon2id, hashed opaque access sessions,
 unverified tier-0 users and Redis abuse limits, plus rotating refresh credentials,
@@ -51,10 +64,15 @@ replay is automated recovery; a sender-triggered read-only path can verify a sav
 candidate receipt. The broad admin role is not authorized for transfer
 reconciliation.
 
-Latest: Stage 6C recovery/history/diagnostic checks passed; 189 unit/API tests and
-157 full PostgreSQL/Redis integration tests passed, plus the focused diagnostic
-integration test. Eight synthetic live Fineract cases from Stage 6B are prior
-evidence, not rerun for Stage 6C. Ruff/formatting and schema/drift checks pass.
+Latest: Stage 7A adds Emergency Lock activation and session revocation; Stage
+7B adds persisted, fail-closed selections, optional Night Guard/NGN threshold
+configuration, pure rule evaluation, and transfer-bound challenge metadata.
+Ruff, migration drift, 197 unit/API tests and 178 full PostgreSQL/Redis
+integration tests passed.
+Three focused Emergency Lock integration cases cover revocation,
+blocked execution, and the in-flight Core call race. Eight synthetic
+live Fineract cases from Stage 6B are prior
+evidence, not rerun for Stage 7A/7B. Ruff/formatting and schema/drift checks pass.
 The earlier live Core test proved exact same-key recovery after a lost response.
 Flutter's 19 tests are earlier evidence. See `docs/VALIDATION.md` for commands.
 
@@ -86,7 +104,8 @@ local synthetic execution with a default-off development/loopback gate, password
 reauthentication, ordered user locks, eligibility/account/capacity checks, an
 immutable Core request, same-key recovery and exact receipt verification. Stage
 6C adds bounded sender-owned workflow history and read-only verification of saved
-candidate Core receipts. Broader Shield/Emergency Lock controls and review of
+candidate Core receipts. Broader Shield rules, independently verified lock
+recovery, and review of
 no-reference unknown outcomes remain pending.
 
 Ignored `.env` contains generated KYC keys and synthetic collection enabled for
@@ -95,9 +114,10 @@ reviewing retained data/backups. Smoke records were purged/withdrawn and the
 temporary administrator demoted. Follow KYC.md for maintenance/restart commands.
 No external BVN/NIN provider or official verification is implemented.
 Continue with the original task cards, adapting them to these implemented files.
-Credify app/core Compose stacks were stopped after Stage 6C verification;
-volumes/configuration/fixtures remain. Use README to restart. No Git repository
-exists here; no commits or branches have been claimed.
+Credify app/core Compose stacks were stopped after Stage 6D verification;
+the app PostgreSQL/Redis stack was restarted for Stage 7A checks; Core remains
+stopped. Volumes/configuration/fixtures remain. Use README to restart. `backend/` now has
+its own Git repository; do not confuse it with the parent Flutter repository.
 
 - Preserve the Flutter frontend, brand assets and original Word documents.
 - Implement one bounded stage/task at a time; update status and evidence after it.
@@ -114,7 +134,6 @@ exists here; no commits or branches have been claimed.
 - Never log/publish secrets, full identifiers, biometrics or raw upstream errors.
 - Required step-up fails closed. Liveness does not prove account-holder identity.
 - Never modify StreamForge or its resources without explicit authorization.
-- No commits can be claimed until a Git repository actually exists here.
 - Verify with Ruff, relevant pytest tests and migration checks. Use real
   PostgreSQL for persistence guarantees. Label mocked versus real tests honestly.
 

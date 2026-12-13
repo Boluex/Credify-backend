@@ -20,6 +20,8 @@ def change_demo_admin_role(session: Session, subject_id: UUID, *, grant: bool) -
         )
         if user is None:
             raise ApplicationError("not_found", "Customer not found.", 404)
+        if user.role == "operations":
+            raise ApplicationError("role_change_denied", "Role change unavailable.", 409)
         role = "admin" if grant else "customer"
         if user.role == role:
             return False
