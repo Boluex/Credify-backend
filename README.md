@@ -13,8 +13,10 @@ transfer intent/execution routes are available. Execution is limited to syntheti
 local development, disabled by default, and only targets loopback Fineract tenant
 `default`; it is not a production payment service. Customer-owned transfer
 history and read-only recovery for saved receipt references are implemented.
-No-reference adjudication, broader Shield rules, liveness and Kafka
-workers remain pending. Dedicated local operations identities can read a bounded
+No-reference adjudication, broader Shield rules and Kafka workers remain pending.
+An owner-scoped passive liveness demo accepts one Android JPEG capture and returns
+a model assessment. It does not match identity or change account tier. See
+[LIVENESS_EVALUATION.md](docs/LIVENESS_EVALUATION.md). Dedicated local operations identities can read a bounded
 unresolved-case queue, but cannot change financial outcomes. The review policy
 and evidence blockers are in [OPERATIONS_REVIEW.md](docs/OPERATIONS_REVIEW.md).
 Flutter has an initial API slice, but live transfer execution is not wired to it.
@@ -45,6 +47,7 @@ uv sync --locked
 python3 scripts/init_local_env.py
 docker compose up -d --wait
 uv run --locked alembic upgrade head
+uv run --locked python scripts/init_liveness_model.py
 uv run --locked uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
@@ -88,6 +91,35 @@ For Flutter web later, allow its exact development origin using JSON such as
 `CREDIFY_CORS_ORIGINS=["http://localhost:3000"]`. Browser hostnames and ports must
 match. Origins default to none. Native apps do not use browser CORS. Keep Fineract
 credentials on the backend, never in Flutter.
+
+## Test liveness on Android
+
+Start the backend with `./scripts/start_backend.sh`. This verifies the pinned
+model download on first start and checks it on later starts. Sign up and log in
+in the Flutter app, then open **Account verification → Try liveness check**.
+Grant Android camera permission and press **Capture face**. The backend reports
+`LIVE_LIKELY`, `SPOOF_LIKELY` or `INCONCLUSIVE`; no result verifies identity or
+unlocks a transfer. The temporary phone capture is deleted after upload, and
+the backend does not store the image. This is a passive single-photo demo.
+
+For an Android emulator (with a front camera configured):
+
+```sh
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
+```
+
+For a USB Android phone with debugging enabled, run `adb reverse tcp:8000
+tcp:8000` (the startup script also tries this), then:
+
+```sh
+flutter run --dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1
+```
+
+Run Flutter commands from the repository root.
+If using the locally built APKs, install `build/app/outputs/flutter-apk/credify-emulator-debug.apk`
+for an emulator or `build/app/outputs/flutter-apk/credify-phone-debug.apk` for a USB phone.
+The phone build needs `adb reverse tcp:8000 tcp:8000`. APKs are local build artifacts,
+not committed to GitHub.
 
 ## Checks
 

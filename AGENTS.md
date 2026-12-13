@@ -15,8 +15,12 @@ prompt so a smaller model can resume. Do not assume a remaining quota value.
 The user's latest stop/continue instruction takes priority over older stage
 approval wording in the Word document or continuation prompt.
 
-Next task: complete Stage 7B remaining risk rules and trusted verification
-policy, then Stage 8A liveness component review. Transfer-bound challenge
+Current user-directed task: finish the local Stage 8A/8B passive liveness demo
+for Android, then pause other backend stages. The model review, capture API and
+Flutter camera path are implemented; see docs/LIVENESS_EVALUATION.md. Liveness
+does not match identity, update tier or release transfers. After this demo, the
+remaining Stage 7B risk rules and trusted verification policy still need work.
+Transfer-bound challenge
 metadata and single-use detail confirmation now exist, but they never authorize
 a Core POST. No trusted verifier is connected. Read docs/SHIELD.md.
 An owner-scoped, password-protected settings API and default-off persisted
@@ -41,7 +45,7 @@ Stage 4A
 provides encrypted synthetic BVN/NIN collection, masked views/withdrawal,
 revision-controlled review, audited sensitive access, retention purge and key
 rotation. Read `docs/KYC.md`. Approval never verifies legal identity.
-Current migration head is `0016_shield_settings_revision` (Stage 7A needed no migration).
+Current migration head is `0017_liveness_attempts` (Stage 7A needed no migration).
 Stages 3A/3B implement
 registration/login/profile/logout, Argon2id, hashed opaque access sessions,
 unverified tier-0 users and Redis abuse limits, plus rotating refresh credentials,
@@ -67,14 +71,17 @@ reconciliation.
 Latest: Stage 7A adds Emergency Lock activation and session revocation; Stage
 7B adds persisted, fail-closed selections, optional Night Guard/NGN threshold
 configuration, pure rule evaluation, and transfer-bound challenge metadata.
-Ruff, migration drift, 197 unit/API tests and 178 full PostgreSQL/Redis
-integration tests passed.
+Ruff, migration drift, 199 unit/API tests and 181 full PostgreSQL/Redis
+integration tests passed after the liveness demo. Flutter analyze and 25 tests
+passed. No Android camera device was attached.
+A debug Android APK compiled for emulator testing. The focused liveness tests
+were rerun after the final expiry-during-inference guard.
 Three focused Emergency Lock integration cases cover revocation,
 blocked execution, and the in-flight Core call race. Eight synthetic
 live Fineract cases from Stage 6B are prior
 evidence, not rerun for Stage 7A/7B. Ruff/formatting and schema/drift checks pass.
 The earlier live Core test proved exact same-key recovery after a lost response.
-Flutter's 19 tests are earlier evidence. See `docs/VALIDATION.md` for commands.
+Flutter's 25 tests passed for this checkpoint. See `docs/VALIDATION.md` for commands.
 
 KYC envelopes bind record UUID, owner UUID and kind. Review operations recheck
 user/session/role under ordered locks; sensitive reads require a fresh password

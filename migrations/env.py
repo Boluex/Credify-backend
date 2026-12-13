@@ -8,6 +8,7 @@ from app.modules.accounts import models as account_models  # noqa: F401
 from app.modules.beneficiaries import models as beneficiary_models  # noqa: F401
 from app.modules.identity import models as identity_models  # noqa: F401
 from app.modules.kyc import models as kyc_models  # noqa: F401
+from app.modules.liveness import models as liveness_models  # noqa: F401
 from app.modules.shield import models as shield_models  # noqa: F401
 from app.modules.tiers import models as tiers_models  # noqa: F401
 from app.modules.transfers import models as transfer_models  # noqa: F401

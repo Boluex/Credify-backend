@@ -115,6 +115,9 @@ docker compose up -d --wait
 echo "Running database migrations..."
 uv run --locked alembic upgrade head
 
+echo "Checking the pinned liveness model..."
+uv run --locked python scripts/init_liveness_model.py
+
 if [[ "$WITH_FINERACT" == "true" ]]; then
   if [[ ! -f ".env.fineract" || ! -f ".local/fineract/server.p12" ]]; then
     echo "Error: Fineract local environment is not initialized." >&2

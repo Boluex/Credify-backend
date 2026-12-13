@@ -3,6 +3,19 @@
 Updated 13 December 2026. Treat this file as the resume checkpoint; verify runtime
 state again. Original requirements are the two Word files in `backend/`.
 
+## Current user-directed checkpoint: local Android liveness demo
+
+Stage 8A selected Intel Open Model Zoo `anti-spoof-mn3` after reviewing code and
+weight licence/provenance, input/output and limitations. Stage 8B now has a
+pinned/checksummed local model setup, bounded JPEG capture, owner-scoped
+five-minute single-use attempts, server-side ONNX inference, no raw media in
+PostgreSQL/logs, and a Flutter front-camera flow. Read LIVENESS_EVALUATION.md.
+This is passive single-photo anti-spoofing only; it does not match an identity,
+change tier or authorize money movement. The user asked to leave other stages
+for now. The liveness feature has no default-off flag; local setup obtains the
+reviewed model automatically. No Android device was attached for a live camera
+run. Other financial gates remain as recorded below.
+
 ## Completed in this pass
 
 - Stage 0: repository/environment audit in `../../docs/REPOSITORY_AUDIT.md`.
@@ -137,8 +150,8 @@ See `VALIDATION.md` for exact evidence and warnings.
 
 ## Next task
 
-**Next: complete Stage 7B remaining risk rules and trusted verification policy,
-then Stage 8A liveness component review.** Keep numerical policy disabled until
+**Next after the requested liveness demo: complete Stage 7B remaining risk
+rules and trusted verification policy.** Keep numerical policy disabled until
 explicit demo choices exist. Challenge detail confirmation is not a trusted
 identity factor or transfer authorization.
 
@@ -177,7 +190,7 @@ Do not re-ask for already authorized routine work or infer quota values.
 
 independent negative evidence/adjudication; independently verified Emergency
 Lock recovery; Shield rules/challenges;
-reviewed liveness implementation; Kafka infrastructure/outbox publisher/
+production validation and identity binding for the local liveness demo; Kafka infrastructure/outbox publisher/
 consumers/DLQ; notifications/audit/support; hardening; Flutter API wiring.
 
 ## Environment constraints
@@ -196,14 +209,16 @@ consumers/DLQ; notifications/audit/support; hardening; Flutter API wiring.
   Recheck runtime state before assuming any service remains available.
 - Ignored `.env` has retained KYC keys and synthetic collection enabled for smoke
   testing. Smoke data was purged/withdrawn; the temporary reviewer was demoted.
-- Latest verification: Ruff, migration upgrade/drift, 197 unit/API tests and
-  178 PostgreSQL/Redis integration tests passed after Stage 7B challenge
-  metadata. Focused challenge and migration cases passed. See
+- Latest verification: Ruff, migration upgrade/drift, 199 unit/API tests and
+  181 PostgreSQL/Redis integration tests passed after the liveness demo.
+  Focused liveness and prior challenge/migration cases passed. See
   `VALIDATION.md` for commands and evidence boundaries.
   3 focused Emergency Lock integration cases passed, plus migration parity in
   the full suite. Eight synthetic Fineract tests from Stage 6B remain prior
   evidence; the live Core suite proved recovery by
   exact same-key replay after a committed transfer response was lost. One
-  Starlette/TestClient HTTPX deprecation warning remains. Flutter is untouched;
-  its 19 earlier tests are historical evidence.
+  Starlette/TestClient HTTPX deprecation warning remains. Flutter liveness capture
+  is connected and its 25 tests pass; no Android camera device was attached.
+  A debug Android APK compiled for the emulator base URL; focused liveness
+  integration cases were rerun after the final expiry-during-inference guard.
 

@@ -3,6 +3,48 @@
 Last runtime checks executed 13 December 2026 in `/home/deji/dev_ops/credify`. Tests below were run,
 not inferred. Python dependency versions are pinned in `backend/uv.lock`.
 
+## Current checkpoint: local passive liveness demo (Stage 8A/8B)
+
+Intel Open Model Zoo `anti-spoof-mn3` ONNX was downloaded only after the review
+in LIVENESS_EVALUATION.md. The local file matched the upstream 12,270,179-byte
+size and SHA-384. ONNX Runtime loaded a 1×3×128×128 input and 1×2 output; a
+zero tensor produced two finite probabilities summing to approximately one.
+Real model inference on a blank synthetic JPEG returned inconclusive. This is
+an integration/shape check, not a real-face accuracy or presentation attack test.
+
+```text
+uv run --locked ruff check .
+All checks passed!
+uv run --locked ruff format --check .
+154 files already formatted
+uv run --locked alembic upgrade head && uv run --locked alembic check
+No new upgrade operations detected.
+uv run --locked pytest -q -m 'not integration and not fineract'
+199 passed, 189 deselected
+uv run --locked python scripts/test_integration.py --tb=short
+181 passed, 207 deselected
+flutter analyze
+No issues found!
+flutter test -r compact
+25 passed
+flutter build apk --debug --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
+Built build/app/outputs/flutter-apk/app-debug.apk (Android emulator URL)
+flutter build apk --debug --dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1
+Built build/app/outputs/flutter-apk/app-debug.apk (USB phone via adb reverse)
+curl --fail http://127.0.0.1:8000/api/v1/health/ready
+database=ok, redis=ok
+```
+
+The PostgreSQL/Redis integration cases covered owner scope, single use,
+expiry, invalid/oversized JPEG, provider failure, coarse result persistence,
+unchanged tier and the real model's blank-image result. The fake positive
+provider is test-only and proves the API state transition, not model accuracy.
+No Android device/emulator was attached, so no live camera test was claimed.
+After the full backend suite, a focused expiry-during-inference case was added;
+it exposed a stale ORM identity-map read. The final locked row now reloads from
+PostgreSQL, and the focused liveness integration suite passed four cases after
+the fix. The full suite above preceded this final guard.
+
 ## Current continuation checkpoint: transfer-bound Shield challenges Stage 7B
 
 Migrations `0015_shield_challenges` and `0016_shield_settings_revision` add a
