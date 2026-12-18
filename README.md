@@ -38,6 +38,11 @@ Read [the audit](../docs/REPOSITORY_AUDIT.md), [current status](docs/STATUS.md)
 and [the continuation prompt](../docs/BACKEND_AGENT_PROMPT.md) before expanding
 the application. The two supplied Word documents remain unchanged in this folder.
 
+Celebration reminder choices and first-signup completion are stored per customer
+in PostgreSQL. See [CELEBRATIONS.md](docs/CELEBRATIONS.md). Existing users remain
+in the named PostgreSQL volume across normal Compose restarts; do not use
+`docker compose down -v` unless intentionally deleting local data.
+
 ## Local setup
 
 Requires Python 3.13, uv, Docker and Docker Compose. Run from `backend/`:

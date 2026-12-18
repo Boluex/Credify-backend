@@ -1,9 +1,22 @@
 # Continuation status
 
-Updated 13 December 2026. Treat this file as the resume checkpoint; verify runtime
+## 16 December 2026 app update
+
+The customer celebration preferences API now stores seven event selections,
+first-signup completion and an optional birthday month/day in PostgreSQL.
+Synthetic KYC submission copies DOB month/day; withdrawal and retention purge
+clear it. A separate manual reminder birthday can be set/cleared without
+verification, and source tracking protects it from KYC updates. Migration head
+is `0019_celebration_birthday_source`. The app's local
+PostgreSQL named volume was inspected and already persists; it contained five
+users. See `CELEBRATIONS.md` and `VALIDATION.md`. The upcoming endpoint computes
+reviewed fixed/annual observances, while unconfirmed Eid has no date. Reminder
+delivery and an admin date editor are not implemented in this backend slice.
+
+Updated 16 December 2026. Treat this file as the resume checkpoint; verify runtime
 state again. Original requirements are the two Word files in `backend/`.
 
-## Current user-directed checkpoint: local Android liveness demo
+## Earlier checkpoint: local Android liveness demo
 
 Stage 8A selected Intel Open Model Zoo `anti-spoof-mn3` after reviewing code and
 weight licence/provenance, input/output and limitations. Stage 8B now has a

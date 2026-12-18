@@ -1,5 +1,25 @@
 # Validation evidence
 
+## 18 December 2026 commit verification
+
+- `flutter analyze`: no issues; `flutter test`: 31 passed.
+- `.venv/bin/ruff check .` and `.venv/bin/ruff format --check .`: passed.
+- `.venv/bin/pytest -m 'not integration and not fineract'`: 202 passed.
+- `.venv/bin/alembic upgrade head && .venv/bin/alembic check`: no schema drift.
+- The full PostgreSQL/Redis integration run had 183 passes and two migration
+  downgrade failures. After correcting the `0019` downgrade constraint names,
+  both affected real PostgreSQL migration tests passed on a focused rerun. The
+  full integration suite was not rerun after that correction.
+
+## 16 December 2026 celebration preferences
+
+- `uv run --locked ruff check` on changed backend files passed.
+- `uv run --locked python scripts/test_integration.py tests/integration/test_celebrations.py`: 3 real PostgreSQL/Redis integration tests passed, including manual birthday set/clear and KYC source protection.
+- `uv run --locked pytest -q tests/test_celebration_calendar.py`: 3 calendar rule tests passed.
+- `uv run --locked python scripts/test_integration.py tests/integration/test_kyc.py`: 30 real PostgreSQL/Redis integration tests passed.
+- `uv run --locked alembic upgrade head && uv run --locked alembic check`: migration applied to local Credify database and no drift detected.
+- `uv run --locked pytest -q tests/test_migration_contract.py`: 1 passed.
+
 Last runtime checks executed 13 December 2026 in `/home/deji/dev_ops/credify`. Tests below were run,
 not inferred. Python dependency versions are pinned in `backend/uv.lock`.
 

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.errors import ApplicationError
+from app.modules.celebrations.service import clear_birthday_from_kyc, set_birthday_from_kyc
 from app.modules.identity.authorization import lock_authorized_actor
 from app.modules.identity.service import AuthenticatedUser
 from app.modules.kyc.common import (
@@ -70,6 +71,7 @@ def submit_identity(
             )
             session.add(row)
             session.flush()
+            set_birthday_from_kyc(session, actor.id, data.date_of_birth)
             record_action(session, row, actor.id, "submitted", None)
             result = submission_response(row)
     except IntegrityError as exc:
@@ -136,5 +138,6 @@ def withdraw_submission(
             row.status = "WITHDRAWN"
             row.revision += 1
             erase_data(row, datetime.now(UTC))
+            clear_birthday_from_kyc(session, actor.id)
             record_action(session, row, actor.id, "withdrawn", before, "customer_withdrawal")
         return submission_response(row)

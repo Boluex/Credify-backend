@@ -1,5 +1,10 @@
 # Credify backend agent instructions
 
+16 December 2026: user-directed V2 app update adds owner-scoped celebration
+preferences and first-signup completion. Migration head is now
+`0019_celebration_birthday_source`; read `docs/CELEBRATIONS.md`. The local Postgres
+named volume already persists and had five users on inspection. Keep it intact.
+
 Read `../docs/BACKEND_AGENT_PROMPT.md`, `docs/STATUS.md`, `README.md`, and
 `../docs/REPOSITORY_AUDIT.md` before implementation. Use the status file to select
 the next incomplete stage, not memory of an earlier conversation.
@@ -15,9 +20,9 @@ prompt so a smaller model can resume. Do not assume a remaining quota value.
 The user's latest stop/continue instruction takes priority over older stage
 approval wording in the Word document or continuation prompt.
 
-Current user-directed task: finish the local Stage 8A/8B passive liveness demo
-for Android, then pause other backend stages. The model review, capture API and
-Flutter camera path are implemented; see docs/LIVENESS_EVALUATION.md. Liveness
+Current user-directed task: version 2 app celebration preferences and durable
+local user data, alongside Flutter UI changes. Stage 8A/8B passive liveness demo
+for Android was implemented earlier; see docs/LIVENESS_EVALUATION.md. Liveness
 does not match identity, update tier or release transfers. After this demo, the
 remaining Stage 7B risk rules and trusted verification policy still need work.
 Transfer-bound challenge
@@ -45,7 +50,8 @@ Stage 4A
 provides encrypted synthetic BVN/NIN collection, masked views/withdrawal,
 revision-controlled review, audited sensitive access, retention purge and key
 rotation. Read `docs/KYC.md`. Approval never verifies legal identity.
-Current migration head is `0017_liveness_attempts` (Stage 7A needed no migration).
+The liveness migration was `0017_liveness_attempts` (Stage 7A needed no migration);
+the current head is `0019_celebration_birthday_source`.
 Stages 3A/3B implement
 registration/login/profile/logout, Argon2id, hashed opaque access sessions,
 unverified tier-0 users and Redis abuse limits, plus rotating refresh credentials,

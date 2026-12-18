@@ -69,11 +69,14 @@ def erase_data(row: KycSubmission, now: datetime) -> None:
 
 
 def purge_expired_row(session: Session, row: KycSubmission, now: datetime) -> None:
+    from app.modules.celebrations.service import clear_birthday_from_kyc
+
     before = row.status
     if row.status in ACTIVE_STATUSES:
         row.status = "EXPIRED"
     row.revision += 1
     erase_data(row, now)
+    clear_birthday_from_kyc(session, row.user_id)
     record_action(session, row, None, "data_purged", before, "retention_expired")
 
 
