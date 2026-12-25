@@ -3,7 +3,9 @@ from fastapi import APIRouter
 from app.api.health import router as health_router
 from app.modules.accounts.router import router as accounts_router
 from app.modules.beneficiaries.router import router as beneficiaries_router
+from app.modules.bills.router import router as bills_router
 from app.modules.celebrations.router import router as celebrations_router
+from app.modules.events.router import router as events_router
 from app.modules.identity.operations_router import router as operations_router
 from app.modules.identity.router import router as identity_router
 from app.modules.kyc.router import router as kyc_router
@@ -21,6 +23,8 @@ router.include_router(operations_router)
 router.include_router(accounts_router)
 router.include_router(beneficiaries_router)
 router.include_router(transfers_router)
+router.include_router(bills_router)
+router.include_router(events_router)
 router.include_router(kyc_router)
 router.include_router(liveness_router)
 router.include_router(tiers_router)

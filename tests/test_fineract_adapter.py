@@ -352,3 +352,37 @@ def test_client_rejects_base_url_override_or_query_in_path(core_settings, path):
     with FineractClient(core_settings) as client:
         with pytest.raises(ValueError):
             client.get(path)
+
+
+def test_deposit_and_withdraw_serialize_payment_type_and_command(core_settings):
+    seen = []
+
+    def handler(request):
+        seen.append((request.url.path, dict(request.url.params), json.loads(request.content)))
+        return httpx.Response(200, json={"resourceId": 55})
+
+    with FineractClient(core_settings, transport=httpx.MockTransport(handler)) as client:
+        adapter = CoreBankingAdapter(client)
+        dep_id = adapter.deposit(
+            account_id=9,
+            amount=Decimal("2500.00"),
+            on_date=date(2026, 12, 25),
+            operation_key=uuid4(),
+            payment_type_id=4,
+        )
+        wd_id = adapter.withdraw(
+            account_id=9,
+            amount=Decimal("500.50"),
+            on_date=date(2026, 12, 25),
+            operation_key=uuid4(),
+            payment_type_id=4,
+        )
+
+    assert dep_id == 55
+    assert wd_id == 55
+    assert seen[0][1]["command"] == "deposit"
+    assert seen[0][2]["paymentTypeId"] == 4
+    assert seen[0][2]["transactionAmount"] == "2500.00"
+    assert seen[1][1]["command"] == "withdrawal"
+    assert seen[1][2]["paymentTypeId"] == 4
+    assert seen[1][2]["transactionAmount"] == "500.50"

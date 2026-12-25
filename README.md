@@ -45,7 +45,23 @@ in the named PostgreSQL volume across normal Compose restarts; do not use
 
 ## Local setup
 
-Requires Python 3.13, uv, Docker and Docker Compose. Run from `backend/`:
+To run the whole local API stack in Docker, from `backend/`:
+
+```sh
+python3 scripts/init_local_env.py
+docker compose up --build -d --wait
+curl --fail http://127.0.0.1:8000/api/v1/health/ready
+```
+
+Compose starts PostgreSQL, Redis and FastAPI. The backend container applies
+Alembic migrations, verifies or downloads the pinned liveness model, then starts
+Uvicorn. The model has its own named volume; the existing PostgreSQL volume is
+preserved. The API binds host loopback port **8000**. Use `docker compose logs
+backend` to inspect startup and `docker compose stop` to stop the stack. This
+stack does not start the separate Fineract demo, which is optional for API
+startup and remains under `infrastructure/fineract/`.
+
+To run the API directly on the host instead, use Python 3.13 and uv:
 
 ```sh
 uv sync --locked
@@ -56,7 +72,7 @@ uv run --locked python scripts/init_liveness_model.py
 uv run --locked uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-Or use the convenience startup script (starts PostgreSQL/Redis, applies
+Or use the host API convenience script (starts PostgreSQL/Redis, applies
 migrations, configures `adb reverse tcp:8000 tcp:8000` when an Android device
 is connected, and runs Uvicorn on `127.0.0.1:8000`; pass `--with-fineract`
 to also start the isolated Fineract stack, `--web` for Flutter web CORS, or

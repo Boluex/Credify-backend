@@ -1,5 +1,48 @@
 # Continuation status
 
+## 25 December 2026 interactive fintech sandbox, bills & event ticketing
+
+Added the local development interactive fintech sandbox (`CREDIFY_DEMO_SANDBOX_ENABLED`,
+default `false`, rejected in production) alongside full bills & utilities and event
+ticketing modules backed directly by real Apache Fineract savings accounts:
+
+- **Synthetic KYC auto-approval & wallet provisioning:** In development sandbox mode,
+  `POST /api/v1/kyc/submissions` encrypts/audits the submission and immediately approves it
+  (`APPROVED_BY_ADMIN_FOR_DEMO`) so customers reach Tier 1 (BVN) / Tier 2 (NIN) right away.
+  `POST /api/v1/accounts/me/provision` activates the Fineract client + NGN savings account
+  and assigns a unique 10-digit account number (`81{core_account_id:08d}`).
+- **Demo funding, recipient lookup & unified activity:** `POST /api/v1/accounts/me/demo-fund`
+  credits real Fineract savings accounts via `CoreBankingAdapter.deposit` (idempotent,
+  capped at ₦1,000,000.00); `GET /api/v1/accounts/lookup` resolves active recipients by
+  10-digit account number, email, or phone; `GET /api/v1/activity` aggregates incoming and
+  outgoing transfers, demo fundings, bill payments, and event ticket purchases/sales.
+- **Bills & utilities (`/api/v1/bills/*`):** Catalog, meter/profile verification, and
+  idempotent Fineract-debited payments (`CoreBankingAdapter.withdraw`) for 8 Nigerian
+  electricity DISCOs (generating 20-digit STS prepaid tokens + kWh), education PINs
+  (JAMB UTME/DE, WAEC Result/GCE, NECO, NABTEB with PIN + serial), and MTN/Airtel/Glo/9mobile
+  airtime & data plans.
+- **Event ticketing (`/api/v1/events/*`):** Event creation with expected attendance and
+  1–6 custom ticket tiers (e.g. Regular, Premium, Exclusive), browse/search/mine listings,
+  atomic `FOR UPDATE` ticket purchases settling buyer → organizer directly in Fineract
+  (`submit_transfer`), QR ticket pass codes (`CRDTKT-...`), `/events/tickets/me`, and
+  organizer `/events/{id}/check-in` rejecting duplicate check-ins.
+- **Migration head:** `0020_fintech_sandbox` (`account_number` on `core_account_mappings`,
+  plus `wallet_fundings`, `bill_payments`, `events`, `event_ticket_tiers`, `event_tickets`).
+- **Docker Compose:** Attached `backend` to `credify-fineract_default` with optional
+  `.env.fineract` and mounted local Fineract CA certificate for live core connectivity.
+
+## 21 December 2026 Compose API startup
+
+The local Compose stack now includes the FastAPI backend alongside PostgreSQL
+and Redis. Its image uses locked Python dependencies; the container applies
+migrations and verifies the pinned liveness model before starting Uvicorn. The
+model has a separate named volume, while the existing customer PostgreSQL volume
+is retained. Compose startup and both host health endpoints passed. The host API
+startup script now requests only PostgreSQL and Redis
+so it can still run Uvicorn on the host without a port conflict. Fineract remains
+an optional isolated stack, not an API startup dependency. See README and
+VALIDATION.md for the actual checks on this change.
+
 ## 16 December 2026 app update
 
 The customer celebration preferences API now stores seven event selections,

@@ -110,7 +110,7 @@ if [[ ! -f ".env" ]]; then
 fi
 
 echo "Starting Credify PostgreSQL and Redis..."
-docker compose up -d --wait
+docker compose up -d --wait postgres redis
 
 echo "Running database migrations..."
 uv run --locked alembic upgrade head

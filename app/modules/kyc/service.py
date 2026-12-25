@@ -20,6 +20,7 @@ from app.modules.kyc.common import (
 from app.modules.kyc.crypto import KycCipher
 from app.modules.kyc.models import ACTIVE_STATUSES, KycSubmission
 from app.modules.kyc.schemas import SubmissionRequest, SubmissionResponse
+from app.modules.tiers.eligibility import current_rule
 
 
 def submit_identity(
@@ -73,6 +74,22 @@ def submit_identity(
             session.flush()
             set_birthday_from_kyc(session, actor.id, data.date_of_birth)
             record_action(session, row, actor.id, "submitted", None)
+            if settings.demo_sandbox_enabled and settings.environment == "development":
+                before = row.status
+                row.status = "APPROVED_BY_ADMIN_FOR_DEMO"
+                row.revision += 1
+                row.reviewed_at = now
+                row.reason_code = "demo_review_completed"
+                record_action(
+                    session,
+                    row,
+                    actor.id,
+                    "approved_for_demo",
+                    before,
+                    "demo_review_completed",
+                )
+                session.flush()
+                current_rule(session, actor, settings.demo_tier_policy)
             result = submission_response(row)
     except IntegrityError as exc:
         name = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)

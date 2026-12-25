@@ -1,6 +1,39 @@
 name: credify-dev
 
 services:
+  backend:
+    build:
+      context: .
+    env_file:
+      - .env
+      - path: .env.fineract
+        required: false
+    environment:
+      CREDIFY_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?Run scripts/init_local_env.py first}:${POSTGRES_PASSWORD:?Run scripts/init_local_env.py first}@postgres:5432/${POSTGRES_DB:?Run scripts/init_local_env.py first}
+      CREDIFY_REDIS_URL: redis://redis:6379/0
+      CREDIFY_FINERACT_BASE_URL: https://fineract:8443/fineract-provider/api/v1/
+      CREDIFY_FINERACT_CA_CERT: /app/.local/fineract/ca.crt
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - default
+      - fineract
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - credify_liveness_model:/app/.local/liveness
+      - ./.local/fineract/ca.crt:/app/.local/fineract/ca.crt:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=5).close()"]
+      interval: 10s
+      timeout: 6s
+      retries: 12
+      start_period: 60s
+    mem_limit: 512m
+
   postgres:
     image: postgres:17-alpine
     environment:
@@ -32,4 +65,10 @@ services:
 
 volumes:
   credify_postgres:
+  credify_liveness_model:
+
+networks:
+  fineract:
+    name: credify-fineract_default
+    external: true
 

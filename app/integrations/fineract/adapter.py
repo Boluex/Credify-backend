@@ -32,6 +32,7 @@ class SavingsAccount(BaseModel):
         validation_alias=AliasChoices("savingsProductId", "productId"), gt=0, strict=True
     )
     external_id: str = Field(alias="externalId", min_length=1, max_length=100)
+    account_no: str | None = Field(default=None, alias="accountNo")
     currency: Currency
     status: AccountStatus
     summary: AccountSummary
@@ -161,6 +162,74 @@ class CoreBankingAdapter:
 
     def activate_account(self, account_id: int, on_date: date, operation_key: UUID) -> None:
         self._account_command(account_id, "activate", "activatedOnDate", on_date, operation_key)
+
+    def deposit(
+        self,
+        *,
+        account_id: int,
+        amount: Decimal,
+        on_date: date,
+        operation_key: UUID,
+        payment_type_id: int = 1,
+    ) -> int:
+        return self._savings_transaction(
+            account_id=account_id,
+            command="deposit",
+            amount=amount,
+            on_date=on_date,
+            operation_key=operation_key,
+            payment_type_id=payment_type_id,
+        )
+
+    def withdraw(
+        self,
+        *,
+        account_id: int,
+        amount: Decimal,
+        on_date: date,
+        operation_key: UUID,
+        payment_type_id: int = 1,
+    ) -> int:
+        return self._savings_transaction(
+            account_id=account_id,
+            command="withdrawal",
+            amount=amount,
+            on_date=on_date,
+            operation_key=operation_key,
+            payment_type_id=payment_type_id,
+        )
+
+    def _savings_transaction(
+        self,
+        *,
+        account_id: int,
+        command: str,
+        amount: Decimal,
+        on_date: date,
+        operation_key: UUID,
+        payment_type_id: int = 1,
+    ) -> int:
+        if (
+            not isinstance(amount, Decimal)
+            or not amount.is_finite()
+            or amount <= 0
+            or amount > Decimal("999999999999.99")
+            or amount.as_tuple().exponent < -2
+        ):
+            raise ValueError("A positive two-decimal NGN amount is required")
+        result = self.client.command(
+            f"savingsaccounts/{positive_id(account_id)}/transactions",
+            {
+                "transactionDate": on_date.isoformat(),
+                "transactionAmount": format(amount, ".2f"),
+                "paymentTypeId": positive_id(payment_type_id),
+                "dateFormat": "yyyy-MM-dd",
+                "locale": "en",
+            },
+            idempotency_key=str(operation_key),
+            params={"command": command},
+        )
+        return self._command_resource_id(result)
 
     def _account_command(
         self,

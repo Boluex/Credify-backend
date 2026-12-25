@@ -50,6 +50,7 @@ def get_primary_wallet(
         is_active=account.status.active,
         currency="NGN",
         balance=balance,
+        account_number=mapping.account_number,
     )
 
 

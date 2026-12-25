@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     auth_contact_attempts: int = Field(default=8, ge=1, le=100)
     kyc_enabled: bool = False
     transfer_execution_enabled: bool = False
+    demo_sandbox_enabled: bool = False
+    fineract_office_id: int = Field(default=1, ge=1)
+    fineract_product_id: int = Field(default=1, ge=1)
+    fineract_payment_type_id: int = Field(default=1, ge=1)
     kyc_encryption_keys: list[SecretStr] = Field(default_factory=list, repr=False)
     kyc_retention_days: int = Field(default=7, ge=1, le=30)
     kyc_submission_attempts_per_hour: int = Field(default=5, ge=1, le=50)
@@ -53,6 +57,8 @@ class Settings(BaseSettings):
             raise ValueError("Configure KYC encryption before enabling demo collection")
         if self.transfer_execution_enabled and self.environment != "development":
             raise ValueError("Transfer execution is restricted to local development")
+        if self.demo_sandbox_enabled and self.environment != "development":
+            raise ValueError("Demo sandbox mode is restricted to local development")
         return self
 
     @field_validator("database_url")

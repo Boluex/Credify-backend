@@ -1,9 +1,17 @@
 # Credify backend agent instructions
 
+25 December 2026: user-directed fintech sandbox update adds local-only
+`CREDIFY_DEMO_SANDBOX_ENABLED` (default `false`, rejected in production),
+wallet provisioning with 10-digit account numbers, Fineract-backed demo
+funding (`deposit`) and bills/utilities (`withdraw` for electricity DISCOs,
+JAMB/WAEC/NECO/NABTEB e-PINs, airtime/data), recipient account lookup,
+unified `/api/v1/activity`, and buyer→organizer Fineract-settled event
+ticketing (`/api/v1/events/*`). Migration head is now `0020_fintech_sandbox`.
+Fineract alone continues to own all financial balances.
+
 16 December 2026: user-directed V2 app update adds owner-scoped celebration
-preferences and first-signup completion. Migration head is now
-`0019_celebration_birthday_source`; read `docs/CELEBRATIONS.md`. The local Postgres
-named volume already persists and had five users on inspection. Keep it intact.
+preferences and first-signup completion. Read `docs/CELEBRATIONS.md`. The local
+Postgres named volume already persists; keep it intact.
 
 Read `../docs/BACKEND_AGENT_PROMPT.md`, `docs/STATUS.md`, `README.md`, and
 `../docs/REPOSITORY_AUDIT.md` before implementation. Use the status file to select

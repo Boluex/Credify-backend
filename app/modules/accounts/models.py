@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -7,6 +8,8 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
+    Numeric,
     String,
     UniqueConstraint,
     func,
@@ -90,6 +93,7 @@ class CoreAccountMapping(Base):
     product_id: Mapped[int]
     purpose: Mapped[str] = mapped_column(String(30), default="primary_wallet")
     currency: Mapped[str] = mapped_column(String(3), default="NGN", server_default="NGN")
+    account_number: Mapped[str | None] = mapped_column(String(10), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -130,3 +134,24 @@ class CoreOnboarding(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class WalletFunding(Base):
+    """Durable receipt of a local Fineract demo top-up; Fineract owns balances."""
+
+    __tablename__ = "wallet_fundings"
+    __table_args__ = (
+        UniqueConstraint("user_id", "idempotency_key_hash", name="uq_wallet_fundings_idempotency"),
+        CheckConstraint("amount > 0", name="positive_funding_amount"),
+        CheckConstraint("currency = 'NGN'", name="funding_currency_ngn"),
+        Index("ix_wallet_fundings_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey(User.id, ondelete="CASCADE"))
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    currency: Mapped[str] = mapped_column(String(3), default="NGN", server_default="NGN")
+    reference: Mapped[str] = mapped_column(String(40), unique=True)
+    core_transaction_id: Mapped[int]
+    idempotency_key_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -6,7 +6,9 @@ from app.database import models  # noqa: F401
 from app.database.base import Base
 from app.modules.accounts import models as account_models  # noqa: F401
 from app.modules.beneficiaries import models as beneficiary_models  # noqa: F401
+from app.modules.bills import models as bill_models  # noqa: F401
 from app.modules.celebrations import models as celebration_models  # noqa: F401
+from app.modules.events import models as event_models  # noqa: F401
 from app.modules.identity import models as identity_models  # noqa: F401
 from app.modules.kyc import models as kyc_models  # noqa: F401
 from app.modules.liveness import models as liveness_models  # noqa: F401

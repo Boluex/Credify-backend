@@ -1,5 +1,29 @@
 # Validation evidence
 
+## 25 December 2026 fintech sandbox, bills, and event ticketing
+
+- `uv run --locked ruff format --check .` (179 files) and `uv run --locked ruff check .`: passed.
+- `uv run --locked alembic upgrade head && uv run --locked alembic check`: migration `0020_fintech_sandbox` applied with no drift.
+- `uv run --locked pytest -m 'not integration and not fineract'`: **203 passed** (including `deposit`/`withdraw` `paymentTypeId` serialization tests).
+- `uv run --locked python scripts/test_integration.py`: **186 passed** (real PostgreSQL/Redis integration suite including `tests/integration/test_fintech_sandbox.py` covering KYC auto-approval, provisioning, idempotent demo funding, account lookup, electricity prepaid token, JAMB e-PIN, event creation, tiered ticket purchase, check-in duplicate rejection, and unified activity).
+- `docker compose up -d --build --wait`: PostgreSQL, Redis, and FastAPI backend container healthy alongside isolated `credify-fineract` stack (`UP (TLS verified)`).
+- Live end-to-end smoke test against `http://127.0.0.1:8000` with real Apache Fineract: verified demo funding, 10-digit account lookup, live P2P transfer execution (both accounts moved on Fineract), IKEDC prepaid electricity token + kWh, JAMB UTME PIN + serial, MTN airtime & 1GB data, event creation (Regular/Premium/Exclusive), buyer→organizer ticket purchase on Fineract, organizer ticket check-in + duplicate rejection, and unified `/api/v1/activity` feed.
+
+## 21 December 2026 Compose backend service
+
+- `docker compose config --quiet`: passed without printing expanded secrets.
+- `docker compose --progress plain build backend`: built the Python 3.13 image
+  with locked production dependencies. The first startup exposed an import-path
+  error in the liveness setup command; the command was changed to module form,
+  and the image rebuilt successfully.
+- `docker compose up -d --wait`: PostgreSQL, Redis and backend became healthy.
+  The backend applied the existing Alembic head and verified the pinned model.
+- Host `GET /api/v1/health/live`: HTTP 200, `status=alive`.
+- Host `GET /api/v1/health/ready`: HTTP 200, database and Redis both `ok`.
+- `bash -n scripts/start_backend.sh` and `git diff --check`: passed.
+- The existing `credify-dev` PostgreSQL volume was reused. No test or operation
+  removed its data. The optional isolated Fineract stack was not started.
+
 ## 18 December 2026 commit verification
 
 - `flutter analyze`: no issues; `flutter test`: 31 passed.
