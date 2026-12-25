@@ -7,6 +7,7 @@ from app.integrations.fineract.adapter import CoreBankingAdapter
 from app.modules.accounts.dependencies import get_core_adapter, get_sandbox_core_adapter
 from app.modules.accounts.sandbox import (
     demo_fund_wallet,
+    list_beneficiaries_directory,
     list_unified_activity,
     lookup_recipient_account,
     provision_primary_wallet,
@@ -16,6 +17,7 @@ from app.modules.accounts.schemas import (
     ActivityFeedResponse,
     DemoFundRequest,
     DemoFundResponse,
+    SavedBeneficiaryDirectoryItem,
     WalletResponse,
 )
 from app.modules.accounts.views import get_primary_wallet
@@ -77,6 +79,18 @@ def lookup_account(
     query: Annotated[str, Query(min_length=3, max_length=120)],
 ) -> AccountLookupResponse:
     return lookup_recipient_account(session, authenticated, query, request.app.state.settings)
+
+
+@router.get("/accounts/beneficiaries", response_model=list[SavedBeneficiaryDirectoryItem])
+def beneficiaries_directory(
+    authenticated: CurrentUser,
+    session: DatabaseSession,
+    request: Request,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[SavedBeneficiaryDirectoryItem]:
+    return list_beneficiaries_directory(
+        session, authenticated.user.id, request.app.state.settings, limit=limit
+    )
 
 
 @router.get("/activity", response_model=ActivityFeedResponse)

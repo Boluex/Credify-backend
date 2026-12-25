@@ -12,6 +12,7 @@ from app.core.config import Settings
 from app.core.errors import error_response, register_error_handlers
 from app.core.logging import configure_logging
 from app.database.session import build_engine, build_session_factory
+from app.modules.events.router import public_web_router
 from app.modules.identity.passwords import PasswordSecurity
 from app.modules.kyc.crypto import KycCipher
 
@@ -94,4 +95,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_error_handlers(app)
     app.include_router(router)
+    app.include_router(public_web_router)
     return app

@@ -277,7 +277,7 @@ def test_full_sandbox_kyc_wallet_funding_lookup_bills_and_events(identity_api):
     assert jamb.json()["token_or_pin"] is not None
     assert jamb.json()["serial_number"] is not None
 
-    # Bob hosts an event with Regular, Premium, Exclusive tiers
+    # Bob hosts an event with fixed expiry preset (2 weeks) and Regular/Premium/Exclusive tiers
     event_resp = api.post(
         "/api/v1/events",
         headers=bob_headers,
@@ -288,6 +288,7 @@ def test_full_sandbox_kyc_wallet_funding_lookup_bills_and_events(identity_api):
             "category": "Concert",
             "starts_at": (datetime.now(UTC) + timedelta(days=14)).isoformat(),
             "expected_attendance": 300,
+            "expiry_option": "2_weeks",
             "tiers": [
                 {
                     "name": "Regular",
@@ -312,9 +313,32 @@ def test_full_sandbox_kyc_wallet_funding_lookup_bills_and_events(identity_api):
     )
     assert event_resp.status_code == 201
     event_data = event_resp.json()
+    assert event_data["expiry_option"] == "2_weeks"
+    assert event_data["subwallet_account_number"].startswith("82")
+    assert event_data["subwallet_balance"] == "0.00"
+    assert event_data["code"] in event_data["share_url"]
     premium_tier = next(t for t in event_data["tiers"] if t["name"] == "Premium")
+    exclusive_tier = next(t for t in event_data["tiers"] if t["name"] == "Exclusive")
+    assert f"tier={premium_tier['id']}" in premium_tier["share_url"]
 
-    # Alice buys 2 Premium tickets -> Bob's wallet receives ₦30,000.00
+    # Reject custom/invalid expiry option
+    bad_exp = api.post(
+        "/api/v1/events",
+        headers=bob_headers,
+        json={
+            "title": "Bad Expiry",
+            "description": "Invalid expiry test",
+            "venue": "Lagos",
+            "category": "Concert",
+            "starts_at": (datetime.now(UTC) + timedelta(days=5)).isoformat(),
+            "expected_attendance": 50,
+            "expiry_option": "6_months",
+            "tiers": [{"name": "Regular", "price": "1000.00", "quantity": 10}],
+        },
+    )
+    assert bad_exp.status_code == 422
+
+    # Alice buys 2 Premium tickets -> funds settle into Bob's Event Sub-Wallet (₦30,000)
     tickets_resp = api.post(
         f"/api/v1/events/{event_data['id']}/purchase",
         headers={**alice_headers, "Idempotency-Key": str(uuid4())},
@@ -324,13 +348,53 @@ def test_full_sandbox_kyc_wallet_funding_lookup_bills_and_events(identity_api):
     tickets = tickets_resp.json()
     assert len(tickets) == 2
 
-    # Check balances: Alice started 50000 - 5000 (elec) - 7700 (jamb) - 30000 (tickets) = 7300.00
-    alice_after = api.get("/api/v1/accounts/me", headers=alice_headers).json()
-    bob_after = api.get("/api/v1/accounts/me", headers=bob_headers).json()
-    assert alice_after["balance"] == "7300.00"
-    assert bob_after["balance"] == "30000.00"
+    # External friend opens shared Remita/Flutterwave-style web checkout (no login!)
+    html_page = api.get(f"/pay/event/{event_data['code']}?tier={exclusive_tier['id']}")
+    assert html_page.status_code == 200
+    assert "I have made the payment" in html_page.text
 
-    # Bob checks in Alice's first ticket; duplicate check-in is rejected
+    pub_checkout = api.post(
+        f"/api/v1/events/public/{event_data['code']}/checkout",
+        json={
+            "tier_id": exclusive_tier["id"],
+            "quantity": 1,
+            "attendee_name": "Guest Friend",
+            "buyer_contact": "friend@example.com",
+        },
+    )
+    assert pub_checkout.status_code == 201
+    co_data = pub_checkout.json()
+    assert co_data["amount"] == "50000.00"
+    assert co_data["account_number"] == event_data["subwallet_account_number"]
+
+    # Friend confirms payment -> credits event sub-wallet (+50,000) and issues QR ticket
+    pub_confirm = api.post(f"/api/v1/events/public/checkout/{co_data['checkout_code']}/confirm")
+    assert pub_confirm.status_code == 200
+    guest_ticket = pub_confirm.json()["tickets"][0]
+    assert guest_ticket["tier_name"] == "Exclusive"
+
+    # Before withdraw: Alice 7,300; Bob main wallet 0.00; Event Sub-Wallet holds 80,000.00
+    alice_after = api.get("/api/v1/accounts/me", headers=alice_headers).json()
+    bob_before_withdraw = api.get("/api/v1/accounts/me", headers=bob_headers).json()
+    ev_detail = api.get(f"/api/v1/events/{event_data['id']}", headers=bob_headers).json()
+    assert alice_after["balance"] == "7300.00"
+    assert bob_before_withdraw["balance"] == "0.00"
+    assert ev_detail["subwallet_balance"] == "80000.00"
+
+    # Bob withdraws from Event Sub-Wallet -> moves ₦80,000.00 into Bob's real main wallet!
+    wd = api.post(
+        f"/api/v1/events/{event_data['id']}/withdraw",
+        headers={**bob_headers, "Idempotency-Key": str(uuid4())},
+    )
+    assert wd.status_code == 201
+    assert wd.json()["amount"] == "80000.00"
+    assert wd.json()["event_subwallet_balance"] == "0.00"
+    assert wd.json()["main_wallet_balance"] == "80000.00"
+
+    bob_after = api.get("/api/v1/accounts/me", headers=bob_headers).json()
+    assert bob_after["balance"] == "80000.00"
+
+    # Bob checks in both Alice's ticket and the external web guest's ticket; duplicate is rejected
     checkin = api.post(
         f"/api/v1/events/{event_data['id']}/check-in",
         headers=bob_headers,
@@ -338,6 +402,12 @@ def test_full_sandbox_kyc_wallet_funding_lookup_bills_and_events(identity_api):
     )
     assert checkin.status_code == 200
     assert checkin.json()["status"] == "CHECKED_IN"
+    guest_ci = api.post(
+        f"/api/v1/events/{event_data['id']}/check-in",
+        headers=bob_headers,
+        json={"ticket_code": guest_ticket["ticket_code"]},
+    )
+    assert guest_ci.status_code == 200
     dup = api.post(
         f"/api/v1/events/{event_data['id']}/check-in",
         headers=bob_headers,
@@ -345,8 +415,21 @@ def test_full_sandbox_kyc_wallet_funding_lookup_bills_and_events(identity_api):
     )
     assert dup.status_code == 409
 
-    # Unified activity feed has funding + bills + tickets for Alice and ticket sales for Bob
+    # Enriched saved beneficiaries directory returns real name & 10-digit account number
+    ben_add = api.post(
+        "/api/v1/beneficiaries",
+        headers=alice_headers,
+        json={"recipient_user_id": lookup.json()["user_id"]},
+    )
+    assert ben_add.status_code == 201
+    ben_dir = api.get("/api/v1/accounts/beneficiaries", headers=alice_headers)
+    assert ben_dir.status_code == 200
+    assert ben_dir.json()[0]["full_name"] == "Bob Adeyemi"
+    assert ben_dir.json()[0]["account_number"] == bob_wallet["account_number"]
+
+    # Unified activity feed has funding + bills + tickets for Alice and event payouts for Bob
     alice_feed = api.get("/api/v1/activity", headers=alice_headers).json()["items"]
     bob_feed = api.get("/api/v1/activity", headers=bob_headers).json()["items"]
     assert {i["kind"] for i in alice_feed} >= {"funding", "bill", "ticket"}
     assert any(i["kind"] == "ticket" and i["direction"] == "incoming" for i in bob_feed)
+    assert not any("fineract" in (i["subtitle"] + i["title"]).lower() for i in alice_feed)

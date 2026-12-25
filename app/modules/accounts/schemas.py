@@ -42,6 +42,16 @@ class AccountLookupResponse(BaseModel):
     account_number: str
 
 
+class SavedBeneficiaryDirectoryItem(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID
+    recipient_user_id: UUID
+    full_name: str
+    account_number: str | None = None
+    created_at: datetime
+
+
 class ActivityItem(BaseModel):
     model_config = ConfigDict(frozen=True)
 

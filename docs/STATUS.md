@@ -1,5 +1,26 @@
 # Continuation status
 
+## 26 December 2026 event sub-wallets, fixed expiry, Remita/Flutterwave-style web checkout & beneficiary directory
+
+- **Migration `0021_event_subwallet_checkout`:** Added fixed `expiry_option` presets
+  (`2_weeks`, `3_weeks`, `1_month`, `2_months`, max 2 months; custom expiry dates rejected),
+  `expires_at`, dedicated per-event Fineract sub-wallet columns (`subwallet_core_account_id`,
+  `subwallet_account_number` formatted `82XXXXXXXX`), `event_checkout_sessions`, and
+  `event_withdrawals`.
+- **Event Sub-Wallet & Organizer Withdraw:** Paid event tickets (both in-app and via shared
+  web checkout links) settle into the event's dedicated sub-wallet. Organizers monitor live
+  sub-wallet balances on the event dashboard and transfer settled funds into their main
+  Credify wallet via `POST /api/v1/events/{event_id}/withdraw`.
+- **Public Event Checkout Website (`GET /pay/event/{event_code}`):** Shareable event and
+  tier-specific links carry the event code (`EVT-XXXXXX`) and render a mobile-first bank
+  transfer checkout page showing exact tier pricing, dedicated event account number, payment
+  code, countdown, and `"I have made the payment"` verification (`POST /api/v1/events/public/checkout/{checkout_code}/confirm`),
+  crediting the event sub-wallet and issuing ticket passes.
+- **Beneficiary Directory & Clean Copy:** Added `GET /api/v1/accounts/beneficiaries` for
+  persistent saved beneficiary names and 10-digit account numbers while keeping
+  `/api/v1/beneficiaries` privacy contract unchanged; removed internal core-banking vendor
+  names from user-facing strings.
+
 ## 25 December 2026 interactive fintech sandbox, bills & event ticketing
 
 Added the local development interactive fintech sandbox (`CREDIFY_DEMO_SANDBOX_ENABLED`,

@@ -1,5 +1,13 @@
 # Validation evidence
 
+## 26 December 2026 event sub-wallet, web checkout & beneficiary directory
+
+- `uv run --locked ruff format --check .` (181 files) and `uv run --locked ruff check .`: passed.
+- `uv run --locked alembic upgrade head && uv run --locked alembic check`: migration `0021_event_subwallet_checkout` applied cleanly with no drift.
+- `uv run --locked pytest -m 'not integration and not fineract'`: **203 passed**.
+- `uv run --locked python scripts/test_integration.py tests/integration/test_fintech_sandbox.py tests/integration/test_persistence.py`: **9 passed** (including full `0021` downgrade/upgrade parity, fixed expiry validation, event sub-wallet settlement, public web checkout + confirmation, organizer withdraw to main wallet, and enriched beneficiary directory).
+- Live end-to-end verification against running Docker backend + real core ledger confirmed event creation (`8200000011`), public `/pay/event/{code}` HTML checkout, `"I have made the payment"` verification crediting `₦15,000.00` to the event sub-wallet while main wallet remained unchanged, and organizer withdrawal moving `+₦15,000.00` into main wallet with sub-wallet returning to `₦0.00`.
+
 ## 25 December 2026 fintech sandbox, bills, and event ticketing
 
 - `uv run --locked ruff format --check .` (179 files) and `uv run --locked ruff check .`: passed.

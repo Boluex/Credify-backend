@@ -22,11 +22,13 @@ from app.modules.accounts.schemas import (
     ActivityFeedResponse,
     ActivityItem,
     DemoFundResponse,
+    SavedBeneficiaryDirectoryItem,
     WalletResponse,
 )
 from app.modules.accounts.views import get_primary_wallet
+from app.modules.beneficiaries.models import Beneficiary
 from app.modules.bills.models import BillPayment
-from app.modules.events.models import Event, EventTicket, EventTicketTier
+from app.modules.events.models import Event, EventTicket, EventTicketTier, EventWithdrawal
 from app.modules.identity.authorization import lock_authorized_actor
 from app.modules.identity.models import User
 from app.modules.identity.schemas import normalize_contact
@@ -335,6 +337,51 @@ def lookup_recipient_account(
         )
 
 
+def list_beneficiaries_directory(
+    session: Session,
+    owner_id: UUID,
+    settings: Settings,
+    *,
+    limit: int = 50,
+) -> list[SavedBeneficiaryDirectoryItem]:
+    """Return owner's saved beneficiaries enriched with names and 10-digit account numbers."""
+    if not settings.demo_sandbox_enabled or settings.environment != "development":
+        raise ApplicationError("sandbox_disabled", "Beneficiary directory is not enabled.", 503)
+    rows = session.scalars(
+        select(Beneficiary)
+        .where(Beneficiary.owner_user_id == owner_id)
+        .order_by(Beneficiary.created_at.desc())
+        .limit(limit)
+    ).all()
+    if not rows:
+        return []
+    recipient_ids = [row.recipient_user_id for row in rows]
+    users_by_id = {
+        u.id: u for u in session.scalars(select(User).where(User.id.in_(recipient_ids))).all()
+    }
+    accounts_by_user = {
+        m.user_id: m.account_number or format_account_number(m.core_account_id)
+        for m in session.scalars(
+            select(CoreAccountMapping).where(
+                CoreAccountMapping.user_id.in_(recipient_ids),
+                CoreAccountMapping.purpose == "primary_wallet",
+            )
+        ).all()
+    }
+    return [
+        SavedBeneficiaryDirectoryItem(
+            id=row.id,
+            recipient_user_id=row.recipient_user_id,
+            full_name=users_by_id[row.recipient_user_id].full_name
+            if row.recipient_user_id in users_by_id
+            else "Credify User",
+            account_number=accounts_by_user.get(row.recipient_user_id),
+            created_at=row.created_at,
+        )
+        for row in rows
+    ]
+
+
 def list_unified_activity(
     session: Session,
     owner_id: UUID,
@@ -416,7 +463,7 @@ def list_unified_activity(
                 kind="funding",
                 direction="incoming",
                 title="Wallet funded",
-                subtitle="Demo top-up · Fineract ledger",
+                subtitle="Credify wallet top-up",
                 amount=format(f.amount, ".2f"),
                 currency="NGN",
                 status="SUCCEEDED",
@@ -492,6 +539,34 @@ def list_unified_activity(
                     "ticket_code": ticket.ticket_code,
                     "ticket_status": ticket.status,
                     "attendee_name": ticket.attendee_name,
+                },
+            )
+        )
+
+    withdrawals = session.execute(
+        select(EventWithdrawal, Event)
+        .join(Event, EventWithdrawal.event_id == Event.id)
+        .where(EventWithdrawal.organizer_user_id == owner_id)
+        .order_by(EventWithdrawal.created_at.desc())
+        .limit(limit)
+    ).all()
+    for withdrawal, event in withdrawals:
+        items.append(
+            ActivityItem(
+                id=f"event_withdrawal:{withdrawal.id}",
+                kind="ticket",
+                direction="incoming",
+                title=f"Event payout · {event.title}",
+                subtitle="Withdrawn to main Credify wallet",
+                amount=format(withdrawal.amount_ngn, ".2f"),
+                currency="NGN",
+                status="SUCCEEDED",
+                reference=withdrawal.reference,
+                created_at=withdrawal.created_at,
+                metadata={
+                    "event_id": str(event.id),
+                    "event_title": event.title,
+                    "reference": withdrawal.reference,
                 },
             )
         )

@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     fineract_office_id: int = Field(default=1, ge=1)
     fineract_product_id: int = Field(default=1, ge=1)
     fineract_payment_type_id: int = Field(default=1, ge=1)
+    public_base_url: str = Field(default="http://127.0.0.1:8000", min_length=8, max_length=200)
     kyc_encryption_keys: list[SecretStr] = Field(default_factory=list, repr=False)
     kyc_retention_days: int = Field(default=7, ge=1, le=30)
     kyc_submission_attempts_per_hour: int = Field(default=5, ge=1, le=50)
