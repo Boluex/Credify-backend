@@ -1,0 +1,124 @@
+name: Build and push backend Docker image
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: credify
+          POSTGRES_PASSWORD: credify_ci_password
+          POSTGRES_DB: credify_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U credify -d credify_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      CREDIFY_ENVIRONMENT: test
+      CREDIFY_DATABASE_URL: postgresql+psycopg://credify:credify_ci_password@127.0.0.1:5432/credify_test
+      CREDIFY_REDIS_URL: redis://127.0.0.1:6379/0
+      CREDIFY_TEST_DATABASE_URL: postgresql+psycopg://credify:credify_ci_password@127.0.0.1:5432/credify_test
+      CREDIFY_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.11.16"
+          python-version: "3.13"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Lint and format check
+        run: |
+          uv run --locked ruff format --check
+          uv run --locked ruff check
+
+      - name: Check Alembic migrations
+        run: |
+          uv run --locked alembic upgrade head
+          uv run --locked alembic check
+
+      - name: Run unit tests
+        run: uv run --locked pytest -m "not integration and not fineract"
+
+      - name: Run integration tests (PostgreSQL + Redis)
+        run: uv run --locked pytest -m integration
+
+  build-and-push:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image locally
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          load: true
+          push: false
+          tags: credify-backend:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: credify-backend:ci
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Log in to Docker Hub
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Push Docker image to Docker Hub
+        if: github.event_name == 'push'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.DOCKER_USERNAME }}/credify-backend:${{ github.sha }}
+            ${{ secrets.DOCKER_USERNAME }}/credify-backend:latest
+          cache-from: type=gha
